@@ -78,10 +78,10 @@ const Stats = () => {
           <InsightCard icon={<Target className="text-blue-700" size={20} />} label="Societies" value={groups.length} sub="You belong to" />
         </div>
 
-        <section className="bg-white rounded-[2rem] p-6 shadow-soft border border-bloom-brown/5" aria-labelledby="trend-title">
-          <div className="flex justify-between items-start gap-3">
-            <div><h2 id="trend-title" className="font-bold text-bloom-brown-dark">Contribution trend</h2><p className="text-xs text-bloom-brown/60 mt-1">Monthly contributions</p></div>
-            <label className="flex items-center gap-2 text-xs font-semibold text-bloom-brown">
+        <section className="w-full min-w-0 overflow-hidden bg-white rounded-[2rem] p-4 sm:p-6 shadow-soft border border-bloom-brown/5" aria-labelledby="trend-title">
+          <div className="flex min-w-0 flex-wrap justify-between items-start gap-3">
+            <div className="min-w-0"><h2 id="trend-title" className="font-bold text-bloom-brown-dark">Contribution trend</h2><p className="text-xs text-bloom-brown/60 mt-1">Monthly contributions</p></div>
+            <label className="ml-auto flex shrink-0 items-center gap-2 text-xs font-semibold text-bloom-brown">
               <CalendarDays size={15} aria-hidden="true" />
               <span className="sr-only">Trend period</span>
               <select value={period} onChange={(e) => setPeriod(Number(e.target.value))} className="bg-bloom-cream rounded-lg px-2 py-2 outline-none focus:ring-2 focus:ring-bloom-brown/30">
@@ -90,9 +90,9 @@ const Stats = () => {
             </label>
           </div>
           {payments.length === 0 ? <p className="text-sm text-bloom-brown/65 py-8 text-center">Your contribution trend will appear after your first payment.</p> : (
-            <div className="mt-6 flex items-end gap-2 h-36" role="img" aria-label={`${period} month contribution chart`}>
-              {periods.map((item) => <div key={item.key} className="flex-1 h-full flex flex-col justify-end items-center gap-2" title={`${item.label}: ${money(item.total)}`}>
-                <span className="text-[9px] text-bloom-brown/70">{item.total ? money(item.total) : '—'}</span>
+            <div className="mt-6 grid w-full min-w-0 gap-1 sm:gap-2 h-36" style={{ gridTemplateColumns: `repeat(${periods.length}, minmax(0, 1fr))` }} role="img" aria-label={`${period} month contribution chart`}>
+              {periods.map((item) => <div key={item.key} className="min-w-0 h-full flex flex-col justify-end items-center gap-2 overflow-hidden" title={`${item.label}: ${money(item.total)}`}>
+                <span className="max-w-full truncate text-[9px] text-bloom-brown/70">{item.total ? money(item.total) : '—'}</span>
                 <div className="w-full rounded-t-lg bg-bloom-brown" style={{ height: `${Math.max(item.total ? item.total / maxMonthlyTotal * 100 : 0, 3)}%`, opacity: item.total ? 1 : .15 }} />
                 <span className="text-[10px] text-bloom-brown/70">{item.label}</span>
               </div>)}
