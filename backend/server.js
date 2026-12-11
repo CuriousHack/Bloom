@@ -5,6 +5,8 @@ require('dotenv').config();
 const authRoutes = require('./modules/auth/route');
 
 const app = express();
+// The production host sits behind one trusted reverse proxy; use the client IP for limits.
+app.set('trust proxy', 1);
 
 // Middleware
 // 1. Get the raw value from Render
@@ -44,6 +46,9 @@ const PORT = process.env.PORT || 5000;
 async function startServer() {
   if (!process.env.MONGO_URI) {
     throw new Error('MONGO_URI is required to start the API');
+  }
+  if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
+    throw new Error('JWT_SECRET must be configured with at least 32 characters');
   }
 
   await mongoose.connect(process.env.MONGO_URI);
