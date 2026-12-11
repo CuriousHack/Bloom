@@ -10,10 +10,21 @@ const ContributionSchema = new mongoose.Schema({
   // No default: legacy documents use their ObjectId timestamp as their creation time.
   createdAt: { type: Date },
   lastUpdatedAt: { type: Date, default: null },
+  approvalStatus: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'approved' },
+  submittedAt: { type: Date },
+  reviewedAt: { type: Date },
+  reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  pendingUpdate: {
+    requestedAt: Date,
+    changes: mongoose.Schema.Types.Mixed
+  },
   changeHistory: [{
     _id: false,
     changedAt: { type: Date, required: true },
-    changes: { type: mongoose.Schema.Types.Mixed, required: true }
+    changes: { type: mongoose.Schema.Types.Mixed, required: true },
+    status: { type: String, enum: ['approved', 'rejected'] },
+    reviewedAt: Date,
+    reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
   }]
 });
 

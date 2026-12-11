@@ -94,7 +94,9 @@ test('update returns a locked response after the 12-hour edit window', async () 
 
 test('contribution service refuses edits after 12 hours without saving', async () => {
   const originalFindById = Contribution.findById;
+  const originalCooperativeFindById = Cooperative.findById;
   let saved = false;
+  Cooperative.findById = () => ({ select: async () => ({ mode: 'personal' }) });
   Contribution.findById = async () => ({
     _id: { getTimestamp: () => new Date(Date.now() - 13 * 60 * 60 * 1000) },
     user: { toString: () => 'user-id' },
@@ -106,11 +108,13 @@ test('contribution service refuses edits after 12 hours without saving', async (
     assert.equal(saved, false);
   } finally {
     Contribution.findById = originalFindById;
+    Cooperative.findById = originalCooperativeFindById;
   }
 });
 
 test('contribution service records changed values and update time', async () => {
   const originalFindById = Contribution.findById;
+  const originalCooperativeFindById = Cooperative.findById;
   const payment = {
     _id: { getTimestamp: () => new Date() },
     user: { toString: () => 'user-id' },
@@ -122,6 +126,7 @@ test('contribution service records changed values and update time', async () => 
     populate: async function() { return this; }
   };
   Contribution.findById = async () => payment;
+  Cooperative.findById = () => ({ select: async () => ({ mode: 'personal' }) });
   try {
     const result = await service.update('payment-id', 'user-id', {
       amount: 20, description: 'New note', date: '2026-12-11'
@@ -136,5 +141,78 @@ test('contribution service records changed values and update time', async () => 
     assert.ok(payment.changeHistory[0].changes.date.to instanceof Date);
   } finally {
     Contribution.findById = originalFindById;
+    Cooperative.findById = originalCooperativeFindById;
+  }
+});
+
+test('managed contribution edits wait for admin approval and do not alter recorded values', async () => {
+  const originalFindById = Contribution.findById;
+  const originalCooperativeFindById = Cooperative.findById;
+  const payment = {
+    _id: { getTimestamp: () => new Date() },
+    user: { toString: () => 'member-id' },
+    cooperative: 'group-id',
+    approvalStatus: 'approved',
+    amount: 100,
+    description: 'Original',
+    date: new Date('2026-12-10T00:00:00Z'),
+    save: async function() { this.saved = true; },
+    populate: async function() { return this; }
+  };
+  Contribution.findById = async () => payment;
+  Cooperative.findById = () => ({ select: async () => ({ mode: 'managed' }) });
+  try {
+    const result = await service.update('payment-id', 'member-id', { amount: 200 });
+    assert.equal(payment.amount, 100);
+    assert.equal(payment.pendingUpdate.changes.amount.to, 200);
+    assert.equal(result.updatePending, true);
+    assert.equal(payment.saved, true);
+  } finally {
+    Contribution.findById = originalFindById;
+    Cooperative.findById = originalCooperativeFindById;
+  }
+});
+
+test('managed contribution updates lock after one hour', async () => {
+  const originalFindById = Contribution.findById;
+  const originalCooperativeFindById = Cooperative.findById;
+  Contribution.findById = async () => ({
+    _id: { getTimestamp: () => new Date(Date.now() - 61 * 60 * 1000) },
+    user: { toString: () => 'member-id' }
+  });
+  Cooperative.findById = () => ({ select: async () => ({ mode: 'managed' }) });
+  try {
+    const result = await service.update('payment-id', 'member-id', { amount: 200 });
+    assert.equal(result.locked, true);
+    assert.equal(result.editWindowHours, 1);
+  } finally {
+    Contribution.findById = originalFindById;
+    Cooperative.findById = originalCooperativeFindById;
+  }
+});
+
+test('admin approval applies a pending managed update and writes its audit entry', async () => {
+  const originalContributionFindById = Contribution.findById;
+  const originalCooperativeFindById = Cooperative.findById;
+  const payment = {
+    cooperative: 'group-id',
+    approvalStatus: 'approved',
+    amount: 100,
+    pendingUpdate: { requestedAt: new Date(), changes: { amount: { from: 100, to: 250 } } },
+    changeHistory: [],
+    save: async function() { this.saved = true; },
+    populate: async function() { return this; }
+  };
+  Contribution.findById = async () => payment;
+  Cooperative.findById = async () => ({ creator: { toString: () => 'admin-id' }, mode: 'managed' });
+  try {
+    const result = await service.review('payment-id', 'admin-id', 'approve');
+    assert.equal(result.contribution.amount, 250);
+    assert.equal(result.contribution.pendingUpdate, undefined);
+    assert.equal(result.contribution.changeHistory[0].status, 'approved');
+    assert.ok(result.contribution.lastUpdatedAt instanceof Date);
+  } finally {
+    Contribution.findById = originalContributionFindById;
+    Cooperative.findById = originalCooperativeFindById;
   }
 });

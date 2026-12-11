@@ -19,7 +19,11 @@ async function listForUser(userId) {
     .populate('creator', 'fullName email')
     .lean();
   return Promise.all(groups.map(async (group) => {
-    const contributions = await Contribution.find({ cooperative: group._id, user: userId });
+    const contributions = await Contribution.find({
+      cooperative: group._id,
+      user: userId,
+      $or: [{ approvalStatus: 'approved' }, { approvalStatus: { $exists: false } }]
+    });
     const balance = contributions.reduce((acc, curr) => acc + curr.amount, 0);
     return { ...group, balance };
   }));

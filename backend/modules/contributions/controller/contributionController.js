@@ -39,9 +39,30 @@ async function update(req, res) {
     const result = await service.update(req.params.id, req.user.userId, req.body);
     if (result.missing) return res.status(404).json({ message: 'Payment not found' });
     if (result.unauthorized) return res.status(401).json({ message: 'Unauthorized' });
-    if (result.locked) return res.status(423).json({ message: 'Payments can only be edited within 12 hours of creation', lockExpiresAt: result.lockExpiresAt });
+    if (result.locked) return res.status(423).json({ message: `Payments can only be edited within ${result.editWindowHours} hour${result.editWindowHours === 1 ? '' : 's'} of creation`, lockExpiresAt: result.lockExpiresAt });
+    if (result.updatePending) return res.status(409).json({ message: 'An update is already waiting for admin approval' });
     res.json(result.contribution);
   } catch (err) { console.error(err); res.status(500).send('Server Error'); }
 }
 
-module.exports = { create, listForCooperative, listForUser, update };
+async function listPending(req, res) {
+  try { res.json(await service.listPendingForAdmin(req.user.userId)); }
+  catch (err) { console.error(err); res.status(500).json({ message: 'Server error' }); }
+}
+
+async function review(req, res) {
+  if (!isObjectId(req.params.id) || !isObject(req.body) || !['approve', 'reject'].includes(req.body.decision)) {
+    return res.status(400).json({ message: 'Choose approve or reject for a valid payment' });
+  }
+  try {
+    const result = await service.review(req.params.id, req.user.userId, req.body.decision);
+    if (result.missing) return res.status(404).json({ message: 'Payment not found' });
+    if (result.groupMissing) return res.status(404).json({ message: 'Group not found' });
+    if (result.forbidden) return res.status(403).json({ message: 'Only the group admin can review this payment' });
+    if (result.notManaged) return res.status(409).json({ message: 'Only managed-group payments require approval' });
+    if (result.resolved) return res.status(409).json({ message: 'This item has already been reviewed' });
+    return res.json(result.contribution);
+  } catch (err) { console.error(err); res.status(500).json({ message: 'Server error' }); }
+}
+
+module.exports = { create, listForCooperative, listForUser, update, listPending, review };
