@@ -14,6 +14,8 @@ const Login = () => {
 
   const handleSubmit = async (e) => {
   e.preventDefault();
+  setLoading(true);
+  setError('');
   try {
     const res = await api.post('/auth/login', formData);
     toast.success(`Welcome back, ${res.data.user.fullName}!`); // Friendly toast
@@ -21,11 +23,15 @@ const Login = () => {
     localStorage.setItem('user', JSON.stringify(res.data.user));
     navigate('/dashboard');
   } catch (err) {
-    toast.error(err.response?.data?.message || "Login failed");
+    const message = err.response?.data?.message || "Login failed";
+    setError(message);
+    toast.error(message);
+  } finally {
+    setLoading(false);
   }
 };
   return (
-    <div className="min-h-screen bg-bloom-cream flex flex-col items-center justify-center px-6 py-12">
+    <div className="min-h-[100svh] bg-bloom-cream flex flex-col items-center justify-center px-6 py-8 sm:py-12">
       {/* Logo Section */}
       <div className="mb-10 text-center">
         <div className="w-20 h-20 bg-bloom-brown rounded-3xl mx-auto flex items-center justify-center shadow-lg mb-4">
@@ -37,15 +43,18 @@ const Login = () => {
 
       {/* Login Card */}
       <div className="w-full max-w-md bg-bloom-sand/50 backdrop-blur-sm p-8 rounded-[2.5rem] border border-bloom-brown/5 shadow-soft">
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <form onSubmit={handleSubmit} className="space-y-6" noValidate={false}>
           
           {/* Email Input */}
           <div className="space-y-2">
-            <label className="text-sm font-bold text-bloom-brown-dark ml-1">Email Address</label>
+            <label htmlFor="login-email" className="text-sm font-bold text-bloom-brown-dark ml-1">Email address</label>
             <div className="relative group">
               <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-bloom-brown/40 group-focus-within:text-bloom-brown transition-colors" size={20} />
               <input 
+                id="login-email"
                 type="email" 
+                autoComplete="email"
+                value={formData.email}
                 placeholder="name@email.com"
                 className="w-full bg-white border-none py-4 pl-12 pr-4 rounded-2xl shadow-sm focus:ring-2 focus:ring-bloom-brown/20 outline-none transition-all placeholder:text-bloom-brown/30"
                 onChange={(e) => setFormData({...formData, email: e.target.value})}
@@ -56,11 +65,14 @@ const Login = () => {
 
           {/* Password Input */}
           <div className="space-y-2">
-            <label className="text-sm font-bold text-bloom-brown-dark ml-1">Password</label>
+            <label htmlFor="login-password" className="text-sm font-bold text-bloom-brown-dark ml-1">Password</label>
             <div className="relative group">
               <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-bloom-brown/40 group-focus-within:text-bloom-brown transition-colors" size={20} />
               <input 
+                id="login-password"
                 type={showPassword ? "text" : "password"} 
+                autoComplete="current-password"
+                value={formData.password}
                 placeholder="••••••••"
                 className="w-full bg-white border-none py-4 pl-12 pr-12 rounded-2xl shadow-sm focus:ring-2 focus:ring-bloom-brown/20 outline-none transition-all placeholder:text-bloom-brown/30"
                 onChange={(e) => setFormData({...formData, password: e.target.value})}
@@ -68,8 +80,10 @@ const Login = () => {
               />
               <button 
                 type="button"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-pressed={showPassword}
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-bloom-brown/40 hover:text-bloom-brown"
+                className="absolute right-2 top-1/2 -translate-y-1/2 min-w-11 min-h-11 flex items-center justify-center rounded-xl text-bloom-brown/60 hover:text-bloom-brown focus-visible:outline focus-visible:outline-2 focus-visible:outline-bloom-brown"
               >
                 {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
               </button>
@@ -77,7 +91,7 @@ const Login = () => {
           </div>
 
           {error && (
-              <div className="bg-red-50 text-red-600 text-xs p-3 rounded-xl border border-red-100 mb-4 text-center font-bold">
+              <div role="alert" className="bg-red-50 text-red-800 text-sm p-3 rounded-xl border border-red-200 mb-4 text-center font-semibold">
                 {error}
               </div>
             )}
@@ -85,15 +99,16 @@ const Login = () => {
           {/* Action Button */}
           <button 
             type="submit"
-            className="w-full bg-bloom-brown hover:bg-bloom-brown-dark text-white py-4 rounded-2xl font-bold shadow-lg shadow-bloom-brown/20 active:scale-[0.98] transition-all mt-4"
+            disabled={loading}
+            className="w-full bg-bloom-brown hover:bg-bloom-brown-dark text-white py-4 rounded-2xl font-bold shadow-lg shadow-bloom-brown/20 active:scale-[0.98] transition-all mt-4 disabled:opacity-70 disabled:cursor-wait"
           >
-            Sign In
+            {loading ? 'Signing in…' : 'Sign In'}
           </button>
         </form>
 
         <div className="mt-8 text-center">
           <p className="text-bloom-brown/60 text-sm">
-            New to the society? <button onClick={() => navigate('/register')} 
+            New to Bloom? <button type="button" onClick={() => navigate('/register')} 
             className="text-bloom-brown font-bold hover:underline">Register</button>
           </p>
         </div>
