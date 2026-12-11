@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, ChevronRight, Wallet, Calendar, Users,ListTree, ArrowLeft, User, Home, PieChart } from 'lucide-react';
+import { Plus, ChevronRight, Calendar, Users,ListTree, ArrowLeft, User, Home, PieChart } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Link } from 'react-router-dom';
 import api from '../api/axios';
@@ -141,7 +141,7 @@ const formattedBalance = currentDisplayBalance > 9999999
         </div>
 
         <p className="text-bloom-cream/50 text-xs font-medium uppercase tracking-tighter">
-          {selectedGroup ? `Total in ${selectedGroup.name}` : "Total Net Savings"}
+          {selectedGroup ? `Saved in ${selectedGroup.name}` : "Total saved"}
         </p>
         <h2 className="text-fluid-balance font-bold text-white mt-1 flex items-baseline gap-1 overflow-hidden">
           <span className="text-xl opacity-40 shrink-0 font-medium">₦</span>
@@ -170,14 +170,13 @@ const formattedBalance = currentDisplayBalance > 9999999
                   <div className="text-left">
                     <h4 className="font-bold text-bloom-brown-dark text-base">{group.name}</h4>
                     <p className="text-[10px] text-bloom-brown/40 font-semibold uppercase tracking-wider">
-                      {group.members?.length || 0} Members
+                      {(group.members?.length || 0)} {(group.members?.length || 0) === 1 ? 'member' : 'members'}
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <p className="font-bold text-bloom-brown text-base">
-                    {formatCompactNumber(group.balance || 0)}
-                  </p>
+                <div className="flex flex-col items-end gap-1">
+                  <p className="font-bold text-bloom-brown text-base">{formatCompactNumber(group.balance || 0)}</p>
+                  <span className="text-[9px] text-bloom-brown/50 font-semibold uppercase tracking-wide">Saved</span>
                   <ChevronRight size={14} className="text-bloom-brown/20" />
                 </div>
               </button>
@@ -210,7 +209,7 @@ const formattedBalance = currentDisplayBalance > 9999999
                       <div>
                         <p className="font-bold text-bloom-brown-dark text-base leading-tight">{item.monthYear}</p>
                         <p className="text-[10px] text-bloom-brown/40 uppercase font-bold tracking-widest">
-                          {item.count} Payments
+                          {item.count} {item.count === 1 ? 'payment' : 'payments'} · Monthly total
                         </p>
                       </div>
                     </div>
@@ -221,7 +220,10 @@ const formattedBalance = currentDisplayBalance > 9999999
                   </button>
                 ))
               ) : (
-                <div className="text-center py-20 opacity-30 font-bold">No contributions for this group.</div>
+                <div className="bg-white/70 border border-bloom-brown/5 rounded-3xl text-center px-6 py-12">
+                  <p className="font-bold text-bloom-brown-dark">No payments yet</p>
+                  <p className="text-sm text-bloom-brown/60 mt-2">Add the first contribution to start this group’s history.</p>
+                </div>
               )}
             </div>
         )}

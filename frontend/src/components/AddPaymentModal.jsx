@@ -61,27 +61,33 @@ const AddPaymentModal = ({ isOpen, onClose, selectedGroup, onPaymentSuccess }) =
           <h3 className="text-2xl font-bold text-bloom-brown-dark">Add Payment</h3>
         </div>
         
-        <p className="text-sm text-bloom-brown/40 mb-8 font-medium">
+        <p className="text-sm text-bloom-brown/65 mb-6 font-medium">
           Contributing to <span className="text-bloom-brown font-bold">{selectedGroup?.name}</span>
         </p>
         
         <form onSubmit={handleSubmit} className="space-y-4">
           {/* Amount Input */}
-          <div className="bg-bloom-cream/50 p-4 rounded-2xl border border-bloom-brown/5">
-            <span className="text-2xl font-bold text-bloom-brown/30">₦</span>
+          <label className="block text-xs font-bold text-bloom-brown/70 mb-2">Amount</label>
+          <div className="bg-bloom-cream/50 px-4 py-5 rounded-2xl border border-bloom-brown/15 focus-within:border-bloom-brown/50 flex items-center gap-3">
+            <span className="text-xl font-bold text-bloom-brown/60" aria-hidden="true">₦</span>
             <input 
               type="number"
               required
+              min="0.01"
+              step="0.01"
               autoFocus
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
-              className="bg-transparent w-full outline-none text-bloom-brown-dark font-semibold text-base placeholder:text-bloom-brown/20"              placeholder="0.00"
+              className="bg-transparent w-full outline-none text-bloom-brown-dark font-semibold text-xl placeholder:text-bloom-brown/45"
+              placeholder="0.00"
+              aria-label="Payment amount in naira"
               disabled={isSubmitting}
             />
           </div>
 
         {/* Date input  */}
-          <div className="bg-bloom-cream/20 p-4 rounded-2xl border border-bloom-brown/5 flex items-center gap-3">
+          <label className="block text-xs font-bold text-bloom-brown/70 mb-2">Payment date</label>
+          <div className="bg-bloom-cream/20 p-4 rounded-2xl border border-bloom-brown/15 flex items-center gap-3">
             <CalIcon size={18} className="text-bloom-brown/30" />
             <input 
               type="date"
@@ -93,14 +99,14 @@ const AddPaymentModal = ({ isOpen, onClose, selectedGroup, onPaymentSuccess }) =
           </div>
 
           {/* Description Input */}
-          <div className="bg-bloom-cream/20 p-4 rounded-2xl border border-bloom-brown/5 flex items-center gap-3">
+          <div className="bg-bloom-cream/20 p-4 rounded-2xl border border-bloom-brown/15 flex items-center gap-3 focus-within:border-bloom-brown/50">
             <Banknote size={18} className="text-bloom-brown/30" />
             <input 
               type="text"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               className="bg-transparent w-full outline-none text-bloom-brown-dark font-bold text-sm"
-              placeholder="What is this for? (Optional)"
+              placeholder="Optional note"
               disabled={isSubmitting}
             />
           </div>
@@ -108,7 +114,7 @@ const AddPaymentModal = ({ isOpen, onClose, selectedGroup, onPaymentSuccess }) =
           <button 
             type="submit" 
             disabled={isSubmitting || !amount}
-            className="w-full bg-bloom-brown text-white py-5 rounded-[2rem] font-bold shadow-xl active:scale-95 disabled:opacity-50 transition-all mt-4"
+            className="w-full bg-bloom-brown text-white py-5 rounded-[2rem] font-bold shadow-xl active:scale-95 disabled:bg-bloom-brown/25 disabled:shadow-none transition-all mt-4"
           >
             {isSubmitting ? "Processing..." : "Confirm Payment"}
           </button>

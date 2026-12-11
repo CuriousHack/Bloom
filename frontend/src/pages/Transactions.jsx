@@ -71,12 +71,12 @@ const Transactions = () => {
             <ArrowLeft size={20} />
           </button>
           <h1 className="text-xl font-bold text-white">
-            {groupId === 'all' ? 'Global Ledger' : 'Transactions'}
+            {groupId === 'all' ? 'Transactions' : 'Transactions'}
           </h1>
         </div>
 
         {/* Search Bar */}
-        <div className="bg-white/10 backdrop-blur-md flex items-center px-4 py-3 rounded-2xl border border-white/10">
+        <label className="bg-white/10 backdrop-blur-md flex items-center px-4 py-3 rounded-2xl border border-white/20 focus-within:border-white/50">
           <Search size={18} className="text-bloom-cream/40 mr-3" />
           <input 
             type="text" 
@@ -84,12 +84,13 @@ const Transactions = () => {
             className="bg-transparent w-full outline-none text-white placeholder:text-bloom-cream/30 font-medium"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
+            aria-label="Search transactions"
           />
-        </div>
+        </label>
       </header>
 
       {/* --- FILTERS --- */}
-      <div className="px-6 py-4 flex gap-2 overflow-x-auto no-scrollbar">
+      <div className="px-6 py-4 flex gap-2 overflow-x-auto no-scrollbar" aria-label="Transaction filters">
         <FilterSelect 
           icon={<CalendarIcon size={14}/>} 
           options={uniqueMonths} 
@@ -119,17 +120,19 @@ const Transactions = () => {
                   onClick={() => setSelectedTx(p)}
                   className="active:scale-95 transition-transform cursor-pointer ...">
                   <p className="font-bold text-bloom-brown-dark text-sm">{new Date(p.date).toLocaleDateString()}</p>
-                  <p className="text-[10px] text-bloom-brown/40 uppercase font-bold tracking-widest">
+                  <p className="text-[10px] text-bloom-brown/60 uppercase font-bold tracking-widest">
                     {p.cooperativeId?.name || 'Bloom'} • {p.description || 'Contribution'}
                   </p>
+                  <p className="text-[10px] text-bloom-brown/50 mt-1">Tap to edit payment</p>
                 </div>
               </div>
               <p className="font-bold text-bloom-brown">₦{p.amount.toLocaleString()}</p>
             </div>
           ))
         ) : (
-          <div className="text-center py-20 opacity-20 font-bold uppercase tracking-widest">
-            No results found
+          <div className="bg-white/70 border border-bloom-brown/5 rounded-3xl text-center px-6 py-12">
+            <p className="font-bold text-bloom-brown-dark">No payments found</p>
+            <p className="text-sm text-bloom-brown/60 mt-2">Try changing your search or filters.</p>
           </div>
         )}
 

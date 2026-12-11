@@ -52,19 +52,19 @@ const CreateGroupModal = ({ isOpen, onClose, onGroupCreated }) => {
           <h3 className="text-2xl font-bold text-bloom-brown-dark">New Society</h3>
         </div>
         
-        <p className="text-sm text-bloom-brown/40 mb-8 font-medium">
+        <p className="text-sm text-bloom-brown/65 mb-8 font-medium">
           Start a new savings journey. What's the name of this group?
         </p>
         
         <form onSubmit={handleSubmit} className="space-y-6">
-          <div className="bg-bloom-cream/50 p-4 rounded-2xl border border-bloom-brown/5">
+          <div className="bg-bloom-cream/50 p-4 rounded-2xl border border-bloom-brown/15 focus-within:border-bloom-brown/50">
             <input 
               type="text"
               required
               autoFocus
               value={groupName}
               onChange={(e) => setGroupName(e.target.value)}
-              className="bg-transparent w-full outline-none text-bloom-brown-dark font-semibold text-base placeholder:text-bloom-brown/20"
+              className="bg-transparent w-full outline-none text-bloom-brown-dark font-semibold text-base placeholder:text-bloom-brown/45"
               placeholder="e.g. December Vacation ✈️"
               disabled={isSubmitting}
             />
@@ -73,7 +73,7 @@ const CreateGroupModal = ({ isOpen, onClose, onGroupCreated }) => {
           <button 
             type="submit" 
             disabled={isSubmitting || !groupName.trim()}
-            className="w-full bg-bloom-brown text-white py-5 rounded-[2rem] font-bold shadow-xl active:scale-95 disabled:opacity-50 disabled:active:scale-100 transition-all flex items-center justify-center gap-2"
+            className="w-full bg-bloom-brown text-white py-5 rounded-[2rem] font-bold shadow-xl active:scale-95 disabled:bg-bloom-brown/25 disabled:shadow-none disabled:active:scale-100 transition-all flex items-center justify-center gap-2"
           >
             {isSubmitting ? "Creating..." : (
               <>

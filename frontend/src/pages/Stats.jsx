@@ -1,128 +1,129 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, PieChart, TrendingUp, Target, Award } from 'lucide-react';
+import { ArrowLeft, TrendingUp, Target, CalendarDays } from 'lucide-react';
 import api from '../api/axios';
+
+const COLORS = ['#3E2723', '#8D6E63', '#A1887F', '#D7CCC8'];
+const money = (amount) => `₦${Number(amount || 0).toLocaleString()}`;
 
 const Stats = () => {
   const navigate = useNavigate();
   const [groups, setGroups] = useState([]);
+  const [payments, setPayments] = useState([]);
+  const [period, setPeriod] = useState(3);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    const fetchStats = async () => {
-      try {
-        const res = await api.get('/cooperatives');
-        setGroups(res.data);
-      } catch (err) {
-        console.error("Stats fetch failed");
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchStats();
+    Promise.all([api.get('/cooperatives'), api.get('/contributions')])
+      .then(([groupRes, paymentRes]) => {
+        setGroups(groupRes.data);
+        setPayments(paymentRes.data);
+      })
+      .catch((err) => {
+        console.error('Stats fetch failed', err);
+        setFailed(true);
+      })
+      .finally(() => setLoading(false));
   }, []);
 
-  const totalSavings = groups.reduce((acc, g) => acc + (g.balance || 0), 0);
+  const totalSavings = groups.reduce((sum, group) => sum + (group.balance || 0), 0);
+  const segments = groups.map((group, index) => ({
+    ...group,
+    percent: totalSavings ? (group.balance || 0) / totalSavings * 100 : 0,
+    color: COLORS[index % COLORS.length]
+  }));
 
-  // Calculate percentages for the ring chart
-  let cumulativePercent = 0;
-  const segments = groups.map((g, i) => {
-    const percent = totalSavings > 0 ? ((g.balance || 0) / totalSavings) * 100 : 0;
-    const start = cumulativePercent;
-    cumulativePercent += percent;
-    return { ...g, percent, start };
-  });
+  const periods = useMemo(() => {
+    const now = new Date();
+    return Array.from({ length: period }, (_, index) => {
+      const date = new Date(now.getFullYear(), now.getMonth() - period + index + 1, 1);
+      const key = `${date.getFullYear()}-${date.getMonth()}`;
+      const total = payments.reduce((sum, payment) => {
+        const d = new Date(payment.date);
+        return d.getFullYear() === date.getFullYear() && d.getMonth() === date.getMonth()
+          ? sum + Number(payment.amount || 0) : sum;
+      }, 0);
+      return { key, label: date.toLocaleString(undefined, { month: 'short' }), total };
+    });
+  }, [payments, period]);
+
+  const currentMonthTotal = periods.at(-1)?.total || 0;
+  const previousMonthTotal = periods.at(-2)?.total || 0;
+  const growth = previousMonthTotal > 0
+    ? ((currentMonthTotal - previousMonthTotal) / previousMonthTotal) * 100
+    : null;
+  const maxMonthlyTotal = Math.max(...periods.map((item) => item.total), 1);
 
   if (loading) return <div className="h-screen bg-bloom-cream flex items-center justify-center font-bold text-bloom-brown">ANALYZING...</div>;
 
   return (
-    <div className="min-h-screen bg-bloom-cream pb-32">
-      {/* --- HEADER --- */}
-      <header className="bg-white pt-[calc(env(safe-area-inset-top)+1rem)] pb-8 px-8 rounded-b-[3rem] shadow-sm">
+    <div className="min-h-screen bg-bloom-cream pb-12">
+      <header className="bg-white pt-[calc(env(safe-area-inset-top)+1rem)] pb-8 px-6 rounded-b-[3rem] shadow-sm">
         <div className="flex items-center gap-4 mb-6">
-          <button onClick={() => navigate(-1)} className="p-2 bg-bloom-sand/20 rounded-full text-bloom-brown">
-            <ArrowLeft size={20} />
-          </button>
-          <h1 className="text-xl font-bold text-bloom-brown-dark">Financial Insights</h1>
+          <button aria-label="Go back" onClick={() => navigate(-1)} className="p-2 bg-bloom-sand/30 rounded-full text-bloom-brown"><ArrowLeft size={20} /></button>
+          <h1 className="text-xl font-bold text-bloom-brown-dark">Savings insights</h1>
         </div>
-
-        {/* --- CUSTOM RING CHART --- */}
-        <div className="relative w-48 h-48 mx-auto flex items-center justify-center">
-          <svg viewBox="0 0 36 36" className="w-full h-full transform -rotate-90">
-            {segments.map((s, i) => (
-              <circle
-                key={s._id}
-                cx="18" cy="18" r="15.9"
-                fill="transparent"
-                stroke={['#3E2723', '#8D6E63', '#D7CCC8', '#BCAAA4'][i % 4]}
-                strokeWidth="3.5"
-                strokeDasharray={`${s.percent} ${100 - s.percent}`}
-                strokeDashoffset={-s.start}
-                className="transition-all duration-1000 ease-out"
-              />
-            ))}
-          </svg>
-          <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-            <p className="text-[10px] font-bold uppercase text-bloom-brown/30 tracking-widest">Total Wealth</p>
-            <p className="text-xl font-bold text-bloom-brown-dark">
-              ₦{totalSavings > 1000000 ? (totalSavings / 1000000).toFixed(1) + 'M' : totalSavings.toLocaleString()}
-            </p>
-          </div>
+        <div className="text-center py-4">
+          <p className="text-xs font-bold uppercase text-bloom-brown/60 tracking-widest">Total saved across societies</p>
+          <p className="text-3xl font-bold text-bloom-brown-dark mt-2">{money(totalSavings)}</p>
+          <p className="text-xs text-bloom-brown/60 mt-1">Your contributions to all your societies</p>
         </div>
       </header>
 
-      {/* --- INSIGHT CARDS --- */}
-      <main className="px-6 py-8 space-y-6">
-        <div className="grid grid-cols-2 gap-4">
-          <InsightCard 
-            icon={<TrendingUp className="text-green-600" />} 
-            label="Growth" 
-            value="+12.5%" 
-            sub="from last month"
-          />
-          <InsightCard 
-            icon={<Target className="text-blue-600" />} 
-            label="Groups" 
-            value={groups.length} 
-            sub="Active Societies"
-          />
+      <main className="px-6 py-6 space-y-5">
+        {failed && <p role="alert" className="bg-red-50 text-red-800 p-4 rounded-2xl text-sm">Some insights could not be loaded. Please try again later.</p>}
+        <div className="grid grid-cols-2 gap-3">
+          <InsightCard icon={<TrendingUp className="text-green-700" size={20} />} label="This month" value={money(currentMonthTotal)} sub="Contributions recorded" />
+          <InsightCard icon={<Target className="text-blue-700" size={20} />} label="Societies" value={groups.length} sub="You belong to" />
         </div>
 
-        {/* --- DISTRIBUTION LIST --- */}
-        <div className="bg-white rounded-[2.5rem] p-8 shadow-soft border border-bloom-brown/5">
-          <h3 className="text-sm font-bold text-bloom-brown-dark uppercase tracking-widest mb-6">Distribution</h3>
-          <div className="space-y-6">
-            {segments.map((group, i) => (
-              <div key={group._id} className="space-y-2">
-                <div className="flex justify-between items-end">
-                  <p className="font-bold text-bloom-brown-dark text-sm">{group.name}</p>
-                  <p className="text-xs font-bold text-bloom-brown">{group.percent.toFixed(1)}%</p>
-                </div>
-                <div className="h-2 w-full bg-bloom-sand/20 rounded-full overflow-hidden">
-                  <div 
-                    className="h-full rounded-full transition-all duration-1000"
-                    style={{ 
-                      width: `${group.percent}%`, 
-                      backgroundColor: ['#3E2723', '#8D6E63', '#A1887F', '#D7CCC8'][i % 4] 
-                    }}
-                  />
-                </div>
-              </div>
-            ))}
+        <section className="bg-white rounded-[2rem] p-6 shadow-soft border border-bloom-brown/5" aria-labelledby="trend-title">
+          <div className="flex justify-between items-start gap-3">
+            <div><h2 id="trend-title" className="font-bold text-bloom-brown-dark">Contribution trend</h2><p className="text-xs text-bloom-brown/60 mt-1">Monthly contributions</p></div>
+            <label className="flex items-center gap-2 text-xs font-semibold text-bloom-brown">
+              <CalendarDays size={15} aria-hidden="true" />
+              <span className="sr-only">Trend period</span>
+              <select value={period} onChange={(e) => setPeriod(Number(e.target.value))} className="bg-bloom-cream rounded-lg px-2 py-2 outline-none focus:ring-2 focus:ring-bloom-brown/30">
+                <option value={3}>3 months</option><option value={6}>6 months</option><option value={12}>12 months</option>
+              </select>
+            </label>
           </div>
-        </div>
+          {payments.length === 0 ? <p className="text-sm text-bloom-brown/65 py-8 text-center">Your contribution trend will appear after your first payment.</p> : (
+            <div className="mt-6 flex items-end gap-2 h-36" role="img" aria-label={`${period} month contribution chart`}>
+              {periods.map((item) => <div key={item.key} className="flex-1 h-full flex flex-col justify-end items-center gap-2" title={`${item.label}: ${money(item.total)}`}>
+                <span className="text-[9px] text-bloom-brown/70">{item.total ? money(item.total) : '—'}</span>
+                <div className="w-full rounded-t-lg bg-bloom-brown" style={{ height: `${Math.max(item.total ? item.total / maxMonthlyTotal * 100 : 0, 3)}%`, opacity: item.total ? 1 : .15 }} />
+                <span className="text-[10px] text-bloom-brown/70">{item.label}</span>
+              </div>)}
+            </div>
+          )}
+          <p className="text-xs text-bloom-brown/60 mt-4 border-t border-bloom-brown/10 pt-4">
+            {growth === null ? 'Month-over-month change will appear after contributions in two consecutive months.' : `${growth >= 0 ? 'Up' : 'Down'} ${Math.abs(growth).toFixed(1)}% in contributions vs. last month.`}
+          </p>
+        </section>
+
+        <section className="bg-white rounded-[2rem] p-6 shadow-soft border border-bloom-brown/5" aria-labelledby="distribution-title">
+          <h2 id="distribution-title" className="text-sm font-bold text-bloom-brown-dark uppercase tracking-widest mb-2">Savings by society</h2>
+          <p className="text-xs text-bloom-brown/60 mb-5">Share of your total contributions</p>
+          {segments.length ? <>
+            <div className="flex flex-wrap gap-x-4 gap-y-2 mb-5">
+              {segments.map((group) => <div key={group._id} className="flex items-center gap-2 text-xs text-bloom-brown-dark"><span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: group.color }} />{group.name}</div>)}
+            </div>
+            <div className="space-y-5">{segments.map((group) => <div key={group._id}>
+              <div className="flex justify-between gap-3 text-sm mb-2"><span className="font-semibold text-bloom-brown-dark">{group.name}</span><span className="text-right text-bloom-brown">{money(group.balance)} · {group.percent.toFixed(1)}%</span></div>
+              <div className="h-2.5 w-full bg-bloom-sand/50 rounded-full overflow-hidden"><div className="h-full rounded-full" style={{ width: `${group.percent}%`, backgroundColor: group.color }} /></div>
+            </div>)}</div>
+          </> : <p className="text-sm text-bloom-brown/65 py-5">Create a society to start tracking your savings.</p>}
+        </section>
       </main>
     </div>
   );
 };
 
-const InsightCard = ({ icon, label, value, sub }) => (
-  <div className="bg-white p-6 rounded-[2.5rem] shadow-soft border border-bloom-brown/5">
-    <div className="mb-3">{icon}</div>
-    <p className="text-[10px] font-bold text-bloom-brown/30 uppercase tracking-widest">{label}</p>
-    <p className="text-xl font-bold text-bloom-brown-dark">{value}</p>
-    <p className="text-[9px] font-bold text-bloom-brown/40 mt-1">{sub}</p>
-  </div>
-);
+const InsightCard = ({ icon, label, value, sub }) => <div className="bg-white p-5 rounded-[2rem] shadow-soft border border-bloom-brown/5 min-w-0">
+  <div className="mb-3">{icon}</div><p className="text-[10px] font-bold text-bloom-brown/60 uppercase tracking-widest">{label}</p>
+  <p className="text-lg font-bold text-bloom-brown-dark truncate">{value}</p><p className="text-[10px] text-bloom-brown/60 mt-1">{sub}</p>
+</div>;
 
 export default Stats;

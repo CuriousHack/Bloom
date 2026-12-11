@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { User, Mail, Shield, LogOut, ChevronRight, ArrowLeft, Camera } from 'lucide-react';
+import { User, Mail, Shield, LogOut, ChevronRight, ArrowLeft } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
@@ -44,11 +44,8 @@ const Profile = () => {
         </button>
         
         <div className="relative inline-block mt-4">
-          <div className="w-28 h-28 bg-bloom-cream rounded-[2.5rem] shadow-inner flex items-center justify-center text-bloom-brown text-4xl font-bold border-4 border-white/20">
-            {user.fullName[0]}
-          </div>
-          <div className="absolute bottom-0 right-0 bg-bloom-brown-dark text-white p-2 rounded-xl shadow-lg border-2 border-bloom-brown">
-            <Camera size={16} />
+          <div aria-label="Profile initials" className="w-28 h-28 bg-bloom-cream rounded-[2.5rem] shadow-inner flex items-center justify-center text-bloom-brown text-4xl font-bold border-4 border-white/20">
+            {(user.fullName || 'U').trim().charAt(0).toUpperCase()}
           </div>
         </div>
         
@@ -73,15 +70,15 @@ const Profile = () => {
           
           <ProfileItem 
             icon={<Mail size={20} className="text-bloom-brown" />} 
-            label="Email Address" 
+            label="Email address · Read only" 
             sub={user.email}
-            onClick={() => toast("Email cannot be changed yet", { icon: '🔒' })}
+            onClick={() => toast("Email address changes are not available yet", { icon: '🔒' })}
           />
           
           <ProfileItem 
             icon={<Shield size={20} className="text-bloom-brown" />} 
-            label="Security" 
-            sub="Password and Two-Factor"
+            label="Security settings" 
+            sub="Password and two-factor settings unavailable"
             onClick={() => toast.error("Security settings coming soon")}
           />
           
