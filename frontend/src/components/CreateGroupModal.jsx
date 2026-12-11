@@ -1,30 +1,72 @@
 import React, { useState } from 'react';
-import { X, Users, Sparkles } from 'lucide-react';
+import { Users, Sparkles } from 'lucide-react';
 import api from '../api/axios';
 import toast from 'react-hot-toast';
 
+const localToday = () => {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+};
+
+const initialForm = () => ({
+  name: '',
+  mode: 'personal',
+  planType: 'flexible',
+  startDate: localToday(),
+  contributionAmount: '',
+  participantCount: '2',
+  personalRound: '',
+  frequency: 'weekly',
+  every: '1',
+  weekday: '3',
+  firstMonthlyDay: '1',
+  secondMonthlyDay: '15',
+  dayOfMonth: '1'
+});
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
 const CreateGroupModal = ({ isOpen, onClose, onGroupCreated }) => {
-  const [groupName, setGroupName] = useState("");
+  const [form, setForm] = useState(initialForm);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!groupName.trim()) return;
+  const update = (field, value) => setForm((current) => ({ ...current, [field]: value }));
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (!form.name.trim()) return;
+
+    const payload = {
+      name: form.name.trim(),
+      mode: form.mode,
+      planType: form.planType,
+      startDate: form.startDate
+    };
+
+    if (form.planType === 'ajo') {
+      payload.ajo = {
+        contributionAmount: Number(form.contributionAmount),
+        participantCount: Number(form.participantCount),
+        ...(form.mode === 'personal' && form.personalRound ? { personalRound: Number(form.personalRound) } : {}),
+        schedule: {
+          frequency: form.frequency,
+          ...(form.frequency === 'weekly' ? { every: Number(form.every), weekday: Number(form.weekday) } : {}),
+          ...(form.frequency === 'twiceMonthly' ? { daysOfMonth: [Number(form.firstMonthlyDay), Number(form.secondMonthlyDay)] } : {}),
+          ...(form.frequency === 'monthly' ? { dayOfMonth: Number(form.dayOfMonth) } : {})
+        }
+      };
+    }
 
     setIsSubmitting(true);
-    const loadingToast = toast.loading("Planting your new society...");
-
+    const loadingToast = toast.loading('Setting up your savings group...');
     try {
-      const res = await api.post('/cooperatives', { name: groupName });
-      
-      // Notify parent to update the list
+      const res = await api.post('/cooperatives', payload);
       onGroupCreated(res.data);
-      
-      toast.success(`${groupName} is now live! 🌿`, { id: loadingToast });
-      setGroupName("");
+      toast.success(form.mode === 'managed' ? 'Managed group created and awaiting activation.' : `${form.name} is ready!`, { id: loadingToast });
+      setForm(initialForm());
       onClose();
     } catch (err) {
-      toast.error(err.response?.data?.message || "Failed to create group", { id: loadingToast });
+      toast.error(err.response?.data?.message || 'Failed to create group. Please try again.', { id: loadingToast });
     } finally {
       setIsSubmitting(false);
     }
@@ -34,66 +76,105 @@ const CreateGroupModal = ({ isOpen, onClose, onGroupCreated }) => {
 
   return (
     <div className="fixed inset-0 z-[100] flex items-end justify-center">
-      {/* Backdrop */}
-      <div 
-        className="absolute inset-0 bg-bloom-brown-dark/60 backdrop-blur-sm animate-in fade-in duration-300"
-        onClick={onClose}
-      />
-      
-      {/* Slide-up Sheet */}
-      <div className="relative bg-white w-full max-w-lg rounded-t-[3.5rem] p-10 pb-[calc(env(safe-area-inset-bottom)+2rem)] animate-in slide-in-from-bottom duration-500 shadow-2xl">
-        {/* Handle bar for visual cue */}
-        <div className="w-12 h-1.5 bg-bloom-sand/50 rounded-full mx-auto mb-8" />
-        
+      <button aria-label="Close group setup" className="absolute inset-0 bg-bloom-brown-dark/60 backdrop-blur-sm" onClick={onClose} />
+      <section role="dialog" aria-modal="true" aria-labelledby="create-group-title" className="relative bg-white w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-t-[3rem] p-6 sm:p-8 pb-[calc(env(safe-area-inset-bottom)+2rem)] shadow-2xl">
+        <div className="w-12 h-1.5 bg-bloom-sand/50 rounded-full mx-auto mb-6" />
         <div className="flex items-center gap-3 mb-2">
-          <div className="p-2 bg-bloom-sand/20 rounded-xl text-bloom-brown">
-            <Users size={20} />
-          </div>
-          <h3 className="text-2xl font-bold text-bloom-brown-dark">New Society</h3>
+          <div className="p-2 bg-bloom-sand/30 rounded-xl text-bloom-brown"><Users size={20} /></div>
+          <h3 id="create-group-title" className="text-2xl font-bold text-bloom-brown-dark">New savings group</h3>
         </div>
-        
-        <p className="text-sm text-bloom-brown/65 mb-8 font-medium">
-          Start a new savings journey. What's the name of this group?
-        </p>
-        
-        <form onSubmit={handleSubmit} className="space-y-6">
-          <div className="bg-bloom-cream/50 p-4 rounded-2xl border border-bloom-brown/15 focus-within:border-bloom-brown/50">
-            <input 
-              type="text"
-              required
-              autoFocus
-              value={groupName}
-              onChange={(e) => setGroupName(e.target.value)}
-              className="bg-transparent w-full outline-none text-bloom-brown-dark font-semibold text-base placeholder:text-bloom-brown/45"
-              placeholder="e.g. December Vacation ✈️"
-              disabled={isSubmitting}
-            />
-          </div>
-          
-          <button 
-            type="submit" 
-            disabled={isSubmitting || !groupName.trim()}
-            className="w-full bg-bloom-brown text-white py-5 rounded-[2rem] font-bold shadow-xl active:scale-95 disabled:bg-bloom-brown/25 disabled:shadow-none disabled:active:scale-100 transition-all flex items-center justify-center gap-2"
-          >
-            {isSubmitting ? "Creating..." : (
-              <>
-                <Sparkles size={18} />
-                Create Society
-              </>
-            )}
+        <p className="text-sm text-bloom-brown/65 mb-6">Track flexible contributions or set up an Ajo rotation.</p>
+
+        <form onSubmit={handleSubmit} className="space-y-5">
+          <Field label="Group name">
+            <input required value={form.name} onChange={(event) => update('name', event.target.value)} className={inputClass} placeholder="e.g. December Cooperative" disabled={isSubmitting} />
+          </Field>
+
+          <Field label="How will you use this group?">
+            <select value={form.mode} onChange={(event) => update('mode', event.target.value)} className={inputClass} disabled={isSubmitting}>
+              <option value="personal">Personal tracking</option>
+              <option value="managed">Managed group</option>
+            </select>
+            <p className="text-xs text-bloom-brown/60 mt-2">{form.mode === 'personal' ? 'Private tracking for your own savings and contributions.' : 'Created as pending. The admin will activate it when setup is ready.'}</p>
+          </Field>
+
+          <Field label="Savings arrangement">
+            <select value={form.planType} onChange={(event) => update('planType', event.target.value)} className={inputClass} disabled={isSubmitting}>
+              <option value="flexible">Flexible contributions</option>
+              <option value="ajo">Ajo / rotating pot</option>
+            </select>
+          </Field>
+
+          <Field label="Start date" hint="For personal groups, use the date you began so earlier savings can be included.">
+            <input required type="date" value={form.startDate} onChange={(event) => update('startDate', event.target.value)} className={inputClass} disabled={isSubmitting} />
+          </Field>
+
+          {form.planType === 'ajo' && <div className="rounded-2xl bg-bloom-cream/70 border border-bloom-brown/10 p-4 space-y-4">
+            <h4 className="font-bold text-bloom-brown-dark">Ajo rotation details</h4>
+            <Field label="Contribution per round">
+              <div className="flex items-center gap-2"><span className="font-bold text-bloom-brown">₦</span><input required type="number" min="0.01" step="0.01" value={form.contributionAmount} onChange={(event) => update('contributionAmount', event.target.value)} className={inputClass} placeholder="Amount" disabled={isSubmitting} /></div>
+            </Field>
+            <Field label="Total participants">
+              <input required type="number" min="2" step="1" value={form.participantCount} onChange={(event) => update('participantCount', event.target.value)} className={inputClass} disabled={isSubmitting} />
+            </Field>
+            {form.mode === 'personal' && <Field label="Your collection round (optional)" hint="You can add this later if you do not know it yet.">
+              <input type="number" min="1" max={form.participantCount || undefined} step="1" value={form.personalRound} onChange={(event) => update('personalRound', event.target.value)} className={inputClass} placeholder="Round number" disabled={isSubmitting} />
+            </Field>}
+
+            <Field label="Contribution schedule">
+              <select value={form.frequency} onChange={(event) => update('frequency', event.target.value)} className={inputClass} disabled={isSubmitting}>
+                <option value="daily">Daily</option>
+                <option value="weekly">Weekly / every few weeks</option>
+                <option value="twiceMonthly">Twice a month</option>
+                <option value="monthly">Monthly</option>
+              </select>
+            </Field>
+
+            {form.frequency === 'weekly' && <div className="grid grid-cols-2 gap-3">
+              <Field label="Repeat every">
+                <select value={form.every} onChange={(event) => update('every', event.target.value)} className={inputClass} disabled={isSubmitting}>
+                  {[1, 2, 3, 4].map((count) => <option key={count} value={count}>{count} {count === 1 ? 'week' : 'weeks'}</option>)}
+                </select>
+              </Field>
+              <Field label="On this day">
+                <select value={form.weekday} onChange={(event) => update('weekday', event.target.value)} className={inputClass} disabled={isSubmitting}>
+                  {WEEKDAYS.map((day, index) => <option key={day} value={index}>{day}</option>)}
+                </select>
+              </Field>
+            </div>}
+
+            {form.frequency === 'twiceMonthly' && <div className="grid grid-cols-2 gap-3">
+              {[['firstMonthlyDay', 'First day'], ['secondMonthlyDay', 'Second day']].map(([field, label]) => <Field key={field} label={label}>
+                <input required type="number" min="1" max="31" step="1" value={form[field]} onChange={(event) => update(field, event.target.value)} className={inputClass} />
+              </Field>)}
+            </div>}
+
+            {form.frequency === 'monthly' && <Field label="Day of each month">
+              <input required type="number" min="1" max="31" step="1" value={form.dayOfMonth} onChange={(event) => update('dayOfMonth', event.target.value)} className={inputClass} />
+              <p className="text-xs text-bloom-brown/60 mt-2">For shorter months, the date will need a consistent fallback rule.</p>
+            </Field>}
+
+            <p className="text-xs text-bloom-brown/70 border-t border-bloom-brown/10 pt-3">The pot date is one day after each contribution date to allow for late payments.</p>
+          </div>}
+
+          <button type="submit" disabled={isSubmitting} className="w-full bg-bloom-brown text-white py-4 rounded-2xl font-bold shadow-lg disabled:opacity-60 flex items-center justify-center gap-2">
+            <Sparkles size={18} />{isSubmitting ? 'Creating…' : 'Create group'}
           </button>
-          
-          <button 
-            type="button"
-            onClick={onClose}
-            className="w-full text-center text-[10px] text-bloom-brown/30 font-bold uppercase tracking-widest pt-2"
-          >
-            Cancel
-          </button>
+          <button type="button" onClick={onClose} disabled={isSubmitting} className="w-full text-sm text-bloom-brown/65 font-semibold py-2">Cancel</button>
         </form>
-      </div>
+      </section>
     </div>
   );
 };
+
+const inputClass = 'w-full min-w-0 bg-white border border-bloom-brown/15 rounded-xl px-3 py-3 outline-none focus:ring-2 focus:ring-bloom-brown/20';
+
+function Field({ label, hint, children }) {
+  return <label className="block text-sm font-semibold text-bloom-brown-dark">
+    {label}
+    <div className="mt-2">{children}</div>
+    {hint && <span className="block text-xs font-normal text-bloom-brown/60 mt-2">{hint}</span>}
+  </label>;
+}
 
 export default CreateGroupModal;

@@ -1,5 +1,5 @@
 const service = require('../service/cooperativeService');
-const { isObject, isNonEmptyString, isPositiveAmount, isValidDate } = require('../../../utils/validation');
+const { isObject, isNonEmptyString, isPositiveAmount, isValidDate, isObjectId } = require('../../../utils/validation');
 
 const validInteger = (value, min, max = Infinity) => Number.isInteger(Number(value)) && Number(value) >= min && Number(value) <= max;
 
@@ -59,4 +59,18 @@ async function list(req, res) {
   catch (err) { console.error(err); res.status(500).send('Server Error'); }
 }
 
-module.exports = { create, list, validateGroup };
+async function activate(req, res) {
+  if (!isObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid group ID' });
+  try {
+    const result = await service.activate(req.params.id, req.user.userId);
+    if (result.missing) return res.status(404).json({ message: 'Group not found' });
+    if (result.forbidden) return res.status(403).json({ message: 'Only the group admin can activate it' });
+    if (result.notManaged) return res.status(409).json({ message: 'Only managed groups require activation' });
+    return res.json(result.group);
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ message: 'Server error' });
+  }
+}
+
+module.exports = { create, list, activate, validateGroup };

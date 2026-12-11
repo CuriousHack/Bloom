@@ -3,6 +3,7 @@ import { Plus, ChevronRight, Calendar, Users,ListTree, ArrowLeft, User, Home, Pi
 import { useNavigate } from 'react-router-dom';
 import { Link } from 'react-router-dom';
 import api from '../api/axios';
+import toast from 'react-hot-toast';
 import CreateGroupModal from '../components/CreateGroupModal';
 import AddPaymentModal from '../components/AddPaymentModal';
 
@@ -32,6 +33,15 @@ const Dashboard = () => {
   const navigate = useNavigate();
   const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const [isActivatingGroup, setIsActivatingGroup] = useState(false);
+  const currentUserId = (() => {
+    try {
+      const user = JSON.parse(localStorage.getItem('user') || '{}');
+      return user.id || user._id;
+    } catch {
+      return null;
+    }
+  })();
 
   // Fetch all groups on mount
   useEffect(() => {
@@ -74,6 +84,21 @@ const Dashboard = () => {
 
   const handleNewGroupSuccess = (newGroup) => {
     setGroups(prev => [...prev, newGroup]);
+  };
+
+  const handleActivateGroup = async () => {
+    if (!selectedGroup || isActivatingGroup) return;
+    setIsActivatingGroup(true);
+    try {
+      const res = await api.put(`/cooperatives/${selectedGroup._id}/activate`);
+      setGroups((previous) => previous.map((group) => group._id === res.data._id ? { ...group, ...res.data } : group));
+      setSelectedGroup((previous) => ({ ...previous, ...res.data }));
+      toast.success('Managed group activated. It can now accept contributions.');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not activate this group.');
+    } finally {
+      setIsActivatingGroup(false);
+    }
   };
 
   const handlePaymentSuccess = (newPayment) => {
@@ -188,7 +213,9 @@ const formattedBalance = currentDisplayBalance > 9999999
                   <div className="text-left">
                     <h4 className="font-bold text-bloom-brown-dark text-base">{group.name}</h4>
                     <p className="text-[10px] text-bloom-brown/40 font-semibold uppercase tracking-wider">
-                      {(group.members?.length || 0)} {(group.members?.length || 0) === 1 ? 'member' : 'members'}
+                      {group.status === 'pending' && group.ajo?.participantCount
+                        ? `${group.members?.length || 0} of ${group.ajo.participantCount} participants · Pending`
+                        : `${group.members?.length || 0} ${(group.members?.length || 0) === 1 ? 'member' : 'members'}`}
                     </p>
                   </div>
                 </div>
@@ -203,6 +230,13 @@ const formattedBalance = currentDisplayBalance > 9999999
         ) : (
           /* VIEW 2: GROUP HISTORY DRILL-DOWN */
             <div className="space-y-6 animate-in slide-in-from-right-10 duration-300">
+              {selectedGroup.status === 'pending' && <section className="rounded-3xl bg-white border border-bloom-brown/10 p-5">
+                <p className="font-bold text-bloom-brown-dark">Managed group pending activation</p>
+                <p className="text-sm text-bloom-brown/65 mt-2">Contributions are paused until the group admin activates this group.</p>
+                {String(selectedGroup.creator?._id || selectedGroup.creator) === String(currentUserId) && <button onClick={handleActivateGroup} disabled={isActivatingGroup} className="mt-4 w-full bg-bloom-brown text-white rounded-xl px-4 py-3 font-bold disabled:opacity-60">
+                  {isActivatingGroup ? 'Activating…' : 'Activate group'}
+                </button>}
+              </section>}
               <div className="flex justify-between items-center px-2">
                 <h3 className="text-bloom-brown-dark font-bold text-sm uppercase tracking-widest">History</h3>
                 <button 
@@ -253,8 +287,10 @@ const formattedBalance = currentDisplayBalance > 9999999
 
       {/* --- FLOATING ACTION BUTTON --- */}
       <button 
-        className="fixed right-6 bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] bg-bloom-brown-dark text-white w-16 h-16 rounded-[2rem] shadow-2xl flex items-center justify-center active:scale-90 transition-transform z-40"
+        disabled={Boolean(selectedGroup?.status === 'pending')}
+        className="fixed right-6 bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] bg-bloom-brown-dark text-white w-16 h-16 rounded-[2rem] shadow-2xl flex items-center justify-center active:scale-90 transition-transform z-40 disabled:opacity-60 disabled:cursor-not-allowed"
         onClick={() => {
+          if (selectedGroup?.status === 'pending') return;
           if (selectedGroup) {
             setIsPaymentModalOpen(true); // Open payment modal if inside a group
           } else {
@@ -266,7 +302,7 @@ const formattedBalance = currentDisplayBalance > 9999999
         
         {/* Dynamic Floating Label */}
         <span className="absolute -top-10 bg-bloom-brown text-white text-[10px] px-3 py-1 rounded-full font-bold uppercase tracking-widest animate-bounce shadow-lg">
-          {selectedGroup ? "Add Payment" : "New Group"}
+          {selectedGroup?.status === 'pending' ? 'Pending activation' : selectedGroup ? "Add Payment" : "New Group"}
         </span>
       </button>
 

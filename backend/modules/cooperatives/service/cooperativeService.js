@@ -20,4 +20,15 @@ async function listForUser(userId) {
   }));
 }
 
-module.exports = { create, listForUser };
+async function activate(groupId, userId) {
+  const group = await Cooperative.findById(groupId);
+  if (!group) return { missing: true };
+  if (group.creator.toString() !== userId) return { forbidden: true };
+  if (group.mode !== 'managed') return { notManaged: true };
+  if (group.status === 'active') return { group, unchanged: true };
+  group.status = 'active';
+  await group.save();
+  return { group };
+}
+
+module.exports = { create, listForUser, activate };

@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const controller = require('../modules/cooperatives/controller/cooperativeController');
 const service = require('../modules/cooperatives/service/cooperativeService');
+const Cooperative = require('../modules/cooperatives/model/Cooperative');
 
 function response() {
   return {
@@ -66,5 +67,41 @@ test('managed group setup passes its mode and Ajo plan to the service', async ()
     assert.equal(captured.startDate.toISOString(), '2026-12-01T00:00:00.000Z');
   } finally {
     service.create = originalCreate;
+  }
+});
+
+test('only the creator can activate a managed group', async () => {
+  const originalFindById = Cooperative.findById;
+  let saved = false;
+  Cooperative.findById = async () => ({
+    creator: { toString: () => 'admin-id' },
+    mode: 'managed',
+    status: 'pending',
+    save: async function() { this.status = 'active'; saved = true; }
+  });
+  try {
+    const denied = await service.activate('group-id', 'member-id');
+    assert.deepEqual(denied, { forbidden: true });
+    assert.equal(saved, false);
+    const activated = await service.activate('group-id', 'admin-id');
+    assert.equal(activated.group.status, 'active');
+    assert.equal(saved, true);
+  } finally {
+    Cooperative.findById = originalFindById;
+  }
+});
+
+test('activation endpoint rejects malformed IDs and returns missing groups clearly', async () => {
+  const originalActivate = service.activate;
+  const badIdRes = response();
+  await controller.activate({ params: { id: 'bad-id' }, user: { userId: 'admin-id' } }, badIdRes);
+  assert.equal(badIdRes.statusCode, 400);
+  service.activate = async () => ({ missing: true });
+  try {
+    const missingRes = response();
+    await controller.activate({ params: { id: '507f1f77bcf86cd799439011' }, user: { userId: 'admin-id' } }, missingRes);
+    assert.equal(missingRes.statusCode, 404);
+  } finally {
+    service.activate = originalActivate;
   }
 });

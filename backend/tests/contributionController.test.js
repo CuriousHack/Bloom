@@ -42,6 +42,19 @@ test('create returns forbidden when user is not a society member', async () => {
   }
 });
 
+test('create does not accept contributions for a pending managed group', async () => {
+  const originalCreate = service.create;
+  service.create = async () => ({ pending: true });
+  try {
+    const res = response();
+    await controller.create({ body: { cooperativeId: '507f1f77bcf86cd799439011', amount: 10, date: '2026-12-11' }, user: { userId: 'user-id' } }, res);
+    assert.equal(res.statusCode, 409);
+    assert.match(res.body.message, /pending activation/);
+  } finally {
+    service.create = originalCreate;
+  }
+});
+
 test('contribution service checks society membership before saving', async () => {
   const originalFindOne = Cooperative.findOne;
   let query;

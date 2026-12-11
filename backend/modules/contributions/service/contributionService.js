@@ -7,8 +7,9 @@ function getCreationTime(contribution) {
 }
 
 async function create(userId, { amount, date, description, cooperativeId }) {
-  const cooperative = await Cooperative.findOne({ _id: cooperativeId, members: userId }).select('_id');
+  const cooperative = await Cooperative.findOne({ _id: cooperativeId, members: userId }).select('_id status');
   if (!cooperative) return { forbidden: true };
+  if (cooperative.status === 'pending') return { pending: true };
   const contribution = new Contribution({
     user: userId,
     cooperative: cooperativeId,
