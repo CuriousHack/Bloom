@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const controller = require('../modules/contributions/controller/contributionController');
 const service = require('../modules/contributions/service/contributionService');
 const Cooperative = require('../modules/cooperatives/model/Cooperative');
+const Contribution = require('../modules/contributions/model/Contribution');
 
 function response() {
   return {
@@ -63,4 +64,64 @@ test('update rejects invalid payment IDs and fields', async () => {
   const res = response();
   await controller.update({ params: { id: 'bad-id' }, body: { amount: -2 }, user: { userId: 'user-id' } }, res);
   assert.equal(res.statusCode, 400);
+});
+
+test('update returns a locked response after the 12-hour edit window', async () => {
+  const originalUpdate = service.update;
+  service.update = async () => ({ locked: true, lockExpiresAt: new Date('2026-12-11T12:00:00Z') });
+  try {
+    const res = response();
+    await controller.update({ params: { id: '507f1f77bcf86cd799439011' }, body: { amount: 20 }, user: { userId: 'user-id' } }, res);
+    assert.equal(res.statusCode, 423);
+    assert.equal(res.body.lockExpiresAt.toISOString(), '2026-12-11T12:00:00.000Z');
+  } finally {
+    service.update = originalUpdate;
+  }
+});
+
+test('contribution service refuses edits after 12 hours without saving', async () => {
+  const originalFindById = Contribution.findById;
+  let saved = false;
+  Contribution.findById = async () => ({
+    _id: { getTimestamp: () => new Date(Date.now() - 13 * 60 * 60 * 1000) },
+    user: { toString: () => 'user-id' },
+    save: async () => { saved = true; }
+  });
+  try {
+    const result = await service.update('payment-id', 'user-id', { amount: 20 });
+    assert.equal(result.locked, true);
+    assert.equal(saved, false);
+  } finally {
+    Contribution.findById = originalFindById;
+  }
+});
+
+test('contribution service records changed values and update time', async () => {
+  const originalFindById = Contribution.findById;
+  const payment = {
+    _id: { getTimestamp: () => new Date() },
+    user: { toString: () => 'user-id' },
+    amount: 10,
+    description: 'Old note',
+    date: new Date('2026-12-10T00:00:00Z'),
+    changeHistory: [],
+    save: async function() { this.saved = true; },
+    populate: async function() { return this; }
+  };
+  Contribution.findById = async () => payment;
+  try {
+    const result = await service.update('payment-id', 'user-id', {
+      amount: 20, description: 'New note', date: '2026-12-11'
+    });
+    assert.equal(result.contribution, payment);
+    assert.equal(payment.saved, true);
+    assert.ok(payment.lastUpdatedAt instanceof Date);
+    assert.equal(payment.changeHistory.length, 1);
+    assert.deepEqual(payment.changeHistory[0].changes.amount, { from: 10, to: 20 });
+    assert.deepEqual(payment.changeHistory[0].changes.description, { from: 'Old note', to: 'New note' });
+    assert.ok(payment.changeHistory[0].changes.date.from instanceof Date);
+    assert.ok(payment.changeHistory[0].changes.date.to instanceof Date);
+  } finally {
+    Contribution.findById = originalFindById;
+  }
 });

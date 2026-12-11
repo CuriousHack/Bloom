@@ -38,8 +38,9 @@ async function update(req, res) {
     const result = await service.update(req.params.id, req.user.userId, req.body);
     if (result.missing) return res.status(404).json({ message: 'Payment not found' });
     if (result.unauthorized) return res.status(401).json({ message: 'Unauthorized' });
+    if (result.locked) return res.status(423).json({ message: 'Payments can only be edited within 12 hours of creation', lockExpiresAt: result.lockExpiresAt });
     res.json(result.contribution);
-  } catch (err) { res.status(500).send('Server Error'); }
+  } catch (err) { console.error(err); res.status(500).send('Server Error'); }
 }
 
 module.exports = { create, listForCooperative, listForUser, update };

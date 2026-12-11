@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Wallet, Search, Filter, Calendar as CalendarIcon, Users } from 'lucide-react';
 import api from '../api/axios';
 import EditTransactionModal from '../components/EditTransactionModal';
@@ -7,14 +7,19 @@ import EditTransactionModal from '../components/EditTransactionModal';
 const Transactions = () => {
   const { groupId } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [allPayments, setAllPayments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedTx, setSelectedTx] = useState(null);
   
   // Search & Filter State
   const [searchTerm, setSearchTerm] = useState("");
-  const [selectedMonth, setSelectedMonth] = useState("All");
+  const [selectedMonth, setSelectedMonth] = useState(() => searchParams.get('month') || 'All');
   const [selectedGroupName, setSelectedGroupName] = useState("All");
+
+  useEffect(() => {
+    setSelectedMonth(searchParams.get('month') || 'All');
+  }, [searchParams]);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -40,7 +45,7 @@ const Transactions = () => {
       const month = dateObj.toLocaleString('default', { month: 'long' });
       const year = dateObj.getFullYear().toString();
       const monthYear = `${month} ${year}`;
-      const groupName = p.cooperativeId?.name || "General";
+      const groupName = p.cooperative?.name || "General";
 
       const matchesSearch = 
         p.description?.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -60,7 +65,7 @@ const Transactions = () => {
     new Date(p.date).toLocaleString('default', { month: 'long', year: 'numeric' })
   ))];
   
-  const uniqueGroups = ["All", ...new Set(allPayments.map(p => p.cooperativeId?.name || "General"))];
+  const uniqueGroups = ["All", ...new Set(allPayments.map(p => p.cooperative?.name || "General"))];
 
   return (
     <div className="min-h-screen bg-bloom-cream pb-12">
@@ -121,9 +126,12 @@ const Transactions = () => {
                   className="active:scale-95 transition-transform cursor-pointer ...">
                   <p className="font-bold text-bloom-brown-dark text-sm">{new Date(p.date).toLocaleDateString()}</p>
                   <p className="text-[10px] text-bloom-brown/60 uppercase font-bold tracking-widest">
-                    {p.cooperativeId?.name || 'Bloom'} • {p.description || 'Contribution'}
+                    {p.cooperative?.name || 'Bloom'} • {p.description || 'Contribution'}
                   </p>
                   <p className="text-[10px] text-bloom-brown/50 mt-1">Tap to edit payment</p>
+                  {p.lastUpdatedAt && <p className="text-[10px] text-bloom-brown/65 mt-1">
+                    Updated {new Date(p.lastUpdatedAt).toLocaleString()} · {Object.keys(p.changeHistory?.at(-1)?.changes || {}).map((field) => ({ amount: 'amount', description: 'description', date: 'payment date' }[field] || field)).join(', ')} changed
+                  </p>}
                 </div>
               </div>
               <p className="font-bold text-bloom-brown">₦{p.amount.toLocaleString()}</p>
@@ -141,7 +149,7 @@ const Transactions = () => {
           transaction={selectedTx}
           onClose={() => setSelectedTx(null)}
           onUpdateSuccess={(updated) => {
-            setAllPayments(prev => prev.map(p => p._id === updated._id ? updated : p));
+            setAllPayments(prev => prev.map(p => p._id === updated._id ? { ...p, ...updated } : p));
           }}
         />
         </main>
