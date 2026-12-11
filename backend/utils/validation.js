@@ -2,6 +2,8 @@ const mongoose = require('mongoose');
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isNonEmptyString = (value) => typeof value === 'string' && value.trim().length > 0;
+const isStrongPassword = (value) => typeof value === 'string' && value.length >= 8 &&
+  /[A-Z]/.test(value) && /\d/.test(value) && /[^A-Za-z0-9\s]/.test(value);
 const isEmail = (value) => typeof value === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 const isObjectId = (value) => mongoose.isValidObjectId(value);
 const isPositiveAmount = (value) => {
@@ -15,4 +17,4 @@ const isValidDate = (value) => {
   return !Number.isNaN(date.getTime());
 };
 
-module.exports = { isObject, isNonEmptyString, isEmail, isObjectId, isPositiveAmount, isValidDate };
+module.exports = { isObject, isNonEmptyString, isStrongPassword, isEmail, isObjectId, isPositiveAmount, isValidDate };

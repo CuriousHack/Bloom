@@ -4,6 +4,13 @@ import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
 
+const getPasswordRules = (password) => ({
+  length: password.length >= 8,
+  uppercase: /[A-Z]/.test(password),
+  number: /\d/.test(password),
+  special: /[^A-Za-z0-9\s]/.test(password)
+});
+
 const Register = () => {
   const navigate = useNavigate();
   const [showPassword, setShowPassword] = useState(false);
@@ -16,12 +23,14 @@ const Register = () => {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const passwordRules = getPasswordRules(formData.password);
+  const passwordIsValid = Object.values(passwordRules).every(Boolean);
   const passwordsMatch = !formData.confirmPassword || formData.password === formData.confirmPassword;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     
-    if (!passwordsMatch) return;
+    if (!passwordsMatch || !passwordIsValid) return;
     setLoading(true);
     setError('');
     try {
@@ -119,6 +128,7 @@ const Register = () => {
               </button>
             </div>
           </div>
+          <PasswordRequirements rules={passwordRules} />
 
           {/* Confirm Password */}
           <div className="space-y-1">
@@ -151,7 +161,7 @@ const Register = () => {
           {/* Action Button */}
           <button 
             type="submit"
-            disabled={loading || !passwordsMatch}
+            disabled={loading || !passwordsMatch || !passwordIsValid}
             className="w-full bg-bloom-brown hover:bg-bloom-brown-dark text-white py-4 rounded-2xl font-bold shadow-lg shadow-bloom-brown/20 active:scale-[0.98] transition-all mt-4 disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {loading ? 'Creating account…' : 'Create Account'}
@@ -167,5 +177,18 @@ const Register = () => {
     </div>
   );
 };
+
+const PasswordRequirements = ({ rules }) => (
+  <ul aria-label="Password requirements" className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-bloom-brown/70">
+    {[
+      ['length', '8 or more characters'],
+      ['uppercase', '1 uppercase letter'],
+      ['number', '1 number'],
+      ['special', '1 special character']
+    ].map(([key, label]) => <li key={key} className={rules[key] ? 'text-green-800 font-semibold' : ''}>
+      <span aria-hidden="true">{rules[key] ? '✓' : '•'}</span> {label}
+    </li>)}
+  </ul>
+);
 
 export default Register;

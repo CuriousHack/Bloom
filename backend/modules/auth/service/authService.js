@@ -31,4 +31,14 @@ async function updateProfile(userId, fullName) {
   return user;
 }
 
-module.exports = { register, login, updateProfile };
+async function changePassword(userId, currentPassword, newPassword) {
+  const user = await User.findById(userId);
+  if (!user) return { missing: true };
+  if (!(await user.comparePassword(currentPassword))) return { invalidCurrentPassword: true };
+  if (await user.comparePassword(newPassword)) return { unchangedPassword: true };
+  user.password = newPassword;
+  await user.save();
+  return { updated: true };
+}
+
+module.exports = { register, login, updateProfile, changePassword };

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { User, Mail, Shield, LogOut, ChevronRight, ArrowLeft } from 'lucide-react';
+import { User, Mail, Shield, LogOut, ChevronRight, ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
@@ -8,6 +8,18 @@ const Profile = () => {
   const navigate = useNavigate();
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [newName, setNewName] = useState("");
+  const [isPasswordOpen, setIsPasswordOpen] = useState(false);
+  const [visiblePasswordFields, setVisiblePasswordFields] = useState({});
+  const [passwordLoading, setPasswordLoading] = useState(false);
+  const [passwordError, setPasswordError] = useState('');
+  const [passwords, setPasswords] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
+  const passwordRules = {
+    length: passwords.newPassword.length >= 8,
+    uppercase: /[A-Z]/.test(passwords.newPassword),
+    number: /\d/.test(passwords.newPassword),
+    special: /[^A-Za-z0-9\s]/.test(passwords.newPassword)
+  };
+  const newPasswordIsValid = Object.values(passwordRules).every(Boolean);
   
   // Safely parse user data
   const user = JSON.parse(localStorage.getItem('user')) || { fullName: 'User', email: '' };
@@ -22,6 +34,37 @@ const Profile = () => {
       setIsEditOpen(false);
     } catch (err) {
       toast.error(err.response?.data?.message || "Update failed", { id: loadingToast });
+    }
+  };
+
+  const closePasswordForm = () => {
+    setIsPasswordOpen(false);
+    setPasswordError('');
+    setPasswords({ currentPassword: '', newPassword: '', confirmPassword: '' });
+    setVisiblePasswordFields({});
+  };
+
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    if (passwords.newPassword !== passwords.confirmPassword) {
+      setPasswordError('New passwords do not match.');
+      return;
+    }
+    setPasswordLoading(true);
+    setPasswordError('');
+    try {
+      const res = await api.put('/auth/password', {
+        currentPassword: passwords.currentPassword,
+        newPassword: passwords.newPassword
+      });
+      toast.success(res.data.message || 'Password updated successfully');
+      closePasswordForm();
+    } catch (err) {
+      const message = err.response?.data?.message || 'Could not update password. Please try again.';
+      setPasswordError(message);
+      toast.error(message);
+    } finally {
+      setPasswordLoading(false);
     }
   };
 
@@ -78,8 +121,8 @@ const Profile = () => {
           <ProfileItem 
             icon={<Shield size={20} className="text-bloom-brown" />} 
             label="Security settings" 
-            sub="Password and two-factor settings unavailable"
-            onClick={() => toast.error("Security settings coming soon")}
+            sub="Change your password"
+            onClick={() => setIsPasswordOpen(true)}
           />
           
           {/* Logout Button */}
@@ -135,6 +178,62 @@ const Profile = () => {
               </button>
             </form>
           </div>
+        </div>
+      )}
+
+      {isPasswordOpen && (
+        <div className="fixed inset-0 z-[70] flex items-end justify-center">
+          <button aria-label="Close password form" className="absolute inset-0 bg-bloom-brown-dark/50 backdrop-blur-sm" onClick={closePasswordForm} />
+          <section role="dialog" aria-modal="true" aria-labelledby="password-dialog-title" className="relative bg-white w-full max-w-lg rounded-t-[3rem] p-6 sm:p-8 pb-[calc(env(safe-area-inset-bottom)+2rem)] shadow-2xl">
+            <div className="w-12 h-1.5 bg-bloom-sand rounded-full mx-auto mb-6" />
+            <h3 id="password-dialog-title" className="text-2xl font-bold text-bloom-brown-dark">Change password</h3>
+            <p className="text-sm text-bloom-brown/65 mt-2 mb-6">Enter your current password and choose a new one that meets the requirements.</p>
+            <form onSubmit={handleChangePassword} className="space-y-4">
+              {[
+                ['currentPassword', 'Current password', 'current-password'],
+                ['newPassword', 'New password', 'new-password'],
+                ['confirmPassword', 'Confirm new password', 'new-password']
+              ].map(([field, label, autocomplete]) => (
+                <label key={field} className="block text-sm font-semibold text-bloom-brown-dark">
+                  {label}
+                  <div className="mt-2 flex items-center gap-2 bg-bloom-cream/70 px-4 rounded-2xl border border-bloom-brown/15 focus-within:border-bloom-brown/50">
+                    <input
+                      type={visiblePasswordFields[field] ? 'text' : 'password'}
+                      autoComplete={autocomplete}
+                      minLength={field === 'newPassword' || field === 'confirmPassword' ? 8 : undefined}
+                      required
+                      value={passwords[field]}
+                      onChange={(event) => {
+                        setPasswords((current) => ({ ...current, [field]: event.target.value }));
+                        setPasswordError('');
+                      }}
+                      className="w-full min-w-0 bg-transparent py-4 outline-none"
+                      disabled={passwordLoading}
+                    />
+                    <button type="button" aria-label={visiblePasswordFields[field] ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`} aria-pressed={!!visiblePasswordFields[field]} onClick={() => setVisiblePasswordFields((current) => ({ ...current, [field]: !current[field] }))} className="min-w-11 min-h-11 grid place-items-center text-bloom-brown/60">
+                      {visiblePasswordFields[field] ? <EyeOff size={19} /> : <Eye size={19} />}
+                    </button>
+                  </div>
+                </label>
+              ))}
+              <ul aria-label="New password requirements" className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-bloom-brown/70">
+                {[
+                  ['length', '8 or more characters'],
+                  ['uppercase', '1 uppercase letter'],
+                  ['number', '1 number'],
+                  ['special', '1 special character']
+                ].map(([key, label]) => <li key={key} className={passwordRules[key] ? 'text-green-800 font-semibold' : ''}>
+                  <span aria-hidden="true">{passwordRules[key] ? '✓' : '•'}</span> {label}
+                </li>)}
+              </ul>
+              {passwords.confirmPassword && passwords.newPassword !== passwords.confirmPassword && <p role="alert" className="text-sm text-red-800">New passwords do not match.</p>}
+              {passwordError && <p role="alert" className="rounded-xl bg-red-50 border border-red-200 text-red-800 p-3 text-sm">{passwordError}</p>}
+              <button type="submit" disabled={passwordLoading || !newPasswordIsValid || passwords.newPassword !== passwords.confirmPassword} className="w-full bg-bloom-brown text-white py-4 rounded-2xl font-bold shadow-lg disabled:opacity-60">
+                {passwordLoading ? 'Updating password…' : 'Update password'}
+              </button>
+              <button type="button" onClick={closePasswordForm} disabled={passwordLoading} className="w-full text-sm font-semibold text-bloom-brown/70 py-2">Cancel</button>
+            </form>
+          </section>
         </div>
       )}
 
