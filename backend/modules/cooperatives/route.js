@@ -1,10 +1,16 @@
 const express = require('express');
 const auth = require('../../middleware/auth');
 const controller = require('./controller/cooperativeController');
+const membershipController = require('./controller/membershipController');
 const router = express.Router();
 
 router.post('/', auth, controller.create);
 router.get('/', auth, controller.list);
 router.put('/:id/activate', auth, controller.activate);
+router.get('/join/:code', auth, membershipController.preview);
+router.post('/join/:code', auth, membershipController.requestJoin);
+router.post('/:id/members', auth, membershipController.addMember);
+router.get('/:id/join-requests', auth, membershipController.listRequests);
+router.put('/:id/join-requests/:requestId', auth, membershipController.reviewRequest);
 
 module.exports = router;

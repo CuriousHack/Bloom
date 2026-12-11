@@ -1,12 +1,14 @@
 const Cooperative = require('../model/Cooperative');
 const Contribution = require('../../contributions/model/Contribution');
+const crypto = require('crypto');
 
 async function create(userId, groupData) {
   const cooperative = new Cooperative({
     ...groupData,
     creator: userId,
     members: [userId],
-    status: groupData.mode === 'managed' ? 'pending' : 'active'
+    status: groupData.mode === 'managed' ? 'pending' : 'active',
+    ...(groupData.mode === 'managed' ? { joinCode: crypto.randomBytes(16).toString('hex').toUpperCase() } : {})
   });
   return cooperative.save();
 }
