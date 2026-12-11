@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, TrendingUp, Target, CalendarDays } from 'lucide-react';
 import api from '../api/axios';
@@ -15,8 +15,10 @@ const Stats = () => {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
 
-  useEffect(() => {
-    Promise.all([api.get('/cooperatives'), api.get('/contributions')])
+  const fetchStats = useCallback(() => {
+    setLoading(true);
+    setFailed(false);
+    return Promise.all([api.get('/cooperatives'), api.get('/contributions')])
       .then(([groupRes, paymentRes]) => {
         setGroups(groupRes.data);
         setPayments(paymentRes.data);
@@ -27,6 +29,8 @@ const Stats = () => {
       })
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => { fetchStats(); }, [fetchStats]);
 
   const totalSavings = groups.reduce((sum, group) => sum + (group.balance || 0), 0);
   const segments = groups.map((group, index) => ({
@@ -74,7 +78,11 @@ const Stats = () => {
       </header>
 
       <main className="px-6 py-6 space-y-5">
-        {failed && <p role="alert" className="bg-red-50 text-red-800 p-4 rounded-2xl text-sm">Some insights could not be loaded. Please try again later.</p>}
+        {failed && <div role="alert" className="bg-red-50 border border-red-200 text-red-900 p-5 rounded-2xl text-sm">
+          <p className="font-bold">Insights unavailable</p>
+          <p className="mt-1">We couldn’t load your savings data. Check your connection and try again.</p>
+          <button onClick={fetchStats} className="mt-3 px-4 py-2 bg-bloom-brown text-white rounded-xl font-bold">Retry</button>
+        </div>}
         <div className="grid grid-cols-2 gap-3">
           <InsightCard icon={<TrendingUp className="text-green-700" size={20} />} label="This month" value={money(currentMonthTotal)} sub="Contributions recorded" />
           <InsightCard icon={<Target className="text-blue-700" size={20} />} label="Societies" value={groups.length} sub="You belong to" />

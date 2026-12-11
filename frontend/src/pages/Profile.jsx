@@ -21,14 +21,20 @@ const Profile = () => {
   };
   const newPasswordIsValid = Object.values(passwordRules).every(Boolean);
   
-  // Safely parse user data
-  const user = JSON.parse(localStorage.getItem('user')) || { fullName: 'User', email: '' };
+  const [user, setUser] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('user')) || { fullName: 'User', email: '' };
+    } catch {
+      return { fullName: 'User', email: '' };
+    }
+  });
 
   const handleUpdateProfile = async (e) => {
     e.preventDefault();
     const loadingToast = toast.loading("Updating profile...");
     try {
       const res = await api.put('/auth/profile', { fullName: newName });
+      setUser(res.data);
       localStorage.setItem('user', JSON.stringify(res.data));
       toast.success("Profile updated! ✨", { id: loadingToast });
       setIsEditOpen(false);

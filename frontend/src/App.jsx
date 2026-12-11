@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
+import toast from 'react-hot-toast';
 
 // Pages
 import Login from './pages/Login';
@@ -24,6 +25,7 @@ function App() {
 
   return (
     <Router>
+      <SessionExpiryHandler />
       {/* GLOBAL UI ELEMENTS */}
       {/* Toaster is positioned to avoid the notch/punch hole */}
       <Toaster 
@@ -78,6 +80,21 @@ function App() {
       </div>
     </Router>
   );
+}
+
+function SessionExpiryHandler() {
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const handleSessionExpired = () => {
+      toast.error('Your session expired. Please sign in again.');
+      navigate('/', { replace: true });
+    };
+    window.addEventListener('bloom:session-expired', handleSessionExpired);
+    return () => window.removeEventListener('bloom:session-expired', handleSessionExpired);
+  }, [navigate]);
+
+  return null;
 }
 
 export default App;

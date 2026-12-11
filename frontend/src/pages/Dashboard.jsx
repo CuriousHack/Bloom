@@ -3,7 +3,6 @@ import { Plus, ChevronRight, Calendar, Users,ListTree, ArrowLeft, User, Home, Pi
 import { useNavigate } from 'react-router-dom';
 import { Link } from 'react-router-dom';
 import api from '../api/axios';
-import toast from 'react-hot-toast';
 import CreateGroupModal from '../components/CreateGroupModal';
 import AddPaymentModal from '../components/AddPaymentModal';
 
@@ -27,9 +26,11 @@ const Dashboard = () => {
   const [selectedGroup, setSelectedGroup] = useState(null); // The "Drill Down" state
   const [contributions, setContributions] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [groupsError, setGroupsError] = useState('');
+  const [contributionsLoading, setContributionsLoading] = useState(false);
+  const [contributionsError, setContributionsError] = useState('');
   const navigate = useNavigate();
   const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
-  const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
 
   // Fetch all groups on mount
@@ -45,21 +46,29 @@ const Dashboard = () => {
   }, [selectedGroup]);
 
   const fetchGroups = async () => {
+    setLoading(true);
+    setGroupsError('');
     try {
       const res = await api.get('/cooperatives');
       setGroups(res.data);
-      setLoading(false);
     } catch (err) {
-      toast.error("Failed to load your groups");
+      setGroupsError('We couldn’t load your societies. Check your connection and try again.');
+    } finally {
+      setLoading(false);
     }
   };
 
   const fetchContributions = async (groupId) => {
+    setContributionsLoading(true);
+    setContributionsError('');
+    setContributions([]);
     try {
       const res = await api.get(`/contributions/${groupId}`);
       setContributions(res.data);
     } catch (err) {
-      toast.error("Error loading history");
+      setContributionsError('We couldn’t load this society’s payment history. Try again.');
+    } finally {
+      setContributionsLoading(false);
     }
   };
 
@@ -87,7 +96,7 @@ const Dashboard = () => {
 
   const totalGlobalBalance = groups.reduce((acc, curr) => acc + (curr.balance || 0), 0);
 
-  if (loading) return <div className="h-screen flex items-center justify-center bg-bloom-cream text-bloom-brown font-bold">BLOOMING...</div>;
+  if (loading) return <div role="status" className="h-screen flex items-center justify-center bg-bloom-cream text-bloom-brown font-bold">Loading your societies…</div>;
 
 
   const groupByMonth = (data) => {
@@ -157,6 +166,15 @@ const formattedBalance = currentDisplayBalance > 9999999
           /* VIEW 1: ALL GROUPS DIRECTORY */
           <div className="space-y-4">
             <h3 className="text-bloom-brown-dark font-bold text-sm uppercase tracking-widest ml-2 mb-4">Your Societies</h3>
+            {groupsError ? <div role="alert" className="bg-white p-6 rounded-3xl border border-red-200 text-center">
+              <p className="font-bold text-bloom-brown-dark">Couldn’t load societies</p>
+              <p className="text-sm text-bloom-brown/65 mt-2">{groupsError}</p>
+              <button onClick={fetchGroups} className="mt-4 px-5 py-3 bg-bloom-brown text-white rounded-xl font-bold">Retry</button>
+            </div> : groups.length === 0 ? <div className="bg-white/80 p-8 rounded-3xl border border-bloom-brown/5 text-center">
+              <p className="font-bold text-bloom-brown-dark">No societies yet</p>
+              <p className="text-sm text-bloom-brown/65 mt-2">Create a society to start tracking contributions.</p>
+              <button onClick={() => setIsGroupModalOpen(true)} className="mt-4 px-5 py-3 bg-bloom-brown text-white rounded-xl font-bold">Create society</button>
+            </div> : null}
             {groups.map((group) => (
               <button 
                 key={group._id}
@@ -195,7 +213,11 @@ const formattedBalance = currentDisplayBalance > 9999999
                 </button>
               </div>
               
-              {monthlyData.length > 0 ? (
+              {contributionsLoading ? <p role="status" className="text-sm text-bloom-brown/65 py-8 text-center">Loading payment history…</p> : contributionsError ? <div role="alert" className="bg-white/70 border border-red-200 rounded-3xl text-center px-6 py-8">
+                <p className="font-bold text-bloom-brown-dark">History unavailable</p>
+                <p className="text-sm text-bloom-brown/65 mt-2">{contributionsError}</p>
+                <button onClick={() => fetchContributions(selectedGroup._id)} className="mt-4 px-5 py-3 bg-bloom-brown text-white rounded-xl font-bold">Retry</button>
+              </div> : monthlyData.length > 0 ? (
                 monthlyData.map((item) => (
                   <button 
                     key={item.monthYear}

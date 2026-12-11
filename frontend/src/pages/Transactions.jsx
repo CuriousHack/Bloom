@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Wallet, Search, Filter, Calendar as CalendarIcon, Users } from 'lucide-react';
 import api from '../api/axios';
@@ -10,6 +10,7 @@ const Transactions = () => {
   const [searchParams] = useSearchParams();
   const [allPayments, setAllPayments] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [selectedTx, setSelectedTx] = useState(null);
   
   // Search & Filter State
@@ -21,22 +22,21 @@ const Transactions = () => {
     setSelectedMonth(searchParams.get('month') || 'All');
   }, [searchParams]);
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        // If groupId is 'all', we hit a new endpoint (or fetch all groups)
-        const endpoint = groupId === 'all' ? '/contributions' : `/contributions/${groupId}`;
-        const res = await api.get(endpoint);
-        setAllPayments(res.data);
-      } catch (err) {
-        console.log(err);
-        console.error("Error fetching transactions");
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchData();
+  const fetchData = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
+    try {
+      const endpoint = groupId === 'all' ? '/contributions' : `/contributions/${groupId}`;
+      const res = await api.get(endpoint);
+      setAllPayments(res.data);
+    } catch (err) {
+      setLoadError('We couldn’t load your payments. Check your connection and try again.');
+    } finally {
+      setLoading(false);
+    }
   }, [groupId]);
+
+  useEffect(() => { fetchData(); }, [fetchData]);
 
   // 🧪 The Powerful Filter Logic
   const filteredPayments = useMemo(() => {
@@ -114,7 +114,14 @@ const Transactions = () => {
 
       {/* --- TRANSACTION LIST --- */}
       <main className="px-6 space-y-4">
-        {filteredPayments.length > 0 ? (
+        {loading ? <p role="status" className="bg-white/70 rounded-3xl px-6 py-12 text-center font-semibold text-bloom-brown/70">Loading payments…</p> : loadError ? <div role="alert" className="bg-white/70 border border-red-200 rounded-3xl text-center px-6 py-10">
+          <p className="font-bold text-bloom-brown-dark">Payments unavailable</p>
+          <p className="text-sm text-bloom-brown/65 mt-2">{loadError}</p>
+          <button onClick={fetchData} className="mt-4 px-5 py-3 bg-bloom-brown text-white rounded-xl font-bold">Retry</button>
+        </div> : allPayments.length === 0 ? <div className="bg-white/70 border border-bloom-brown/5 rounded-3xl text-center px-6 py-12">
+          <p className="font-bold text-bloom-brown-dark">No payments yet</p>
+          <p className="text-sm text-bloom-brown/60 mt-2">Payments you add will appear here.</p>
+        </div> : filteredPayments.length > 0 ? (
           filteredPayments.map((p) => (
             <div key={p._id} className="bg-white p-5 rounded-[2rem] shadow-soft border border-bloom-brown/5 flex justify-between items-center animate-in fade-in slide-in-from-bottom-2">
               <div className="flex items-center gap-4">
@@ -139,8 +146,9 @@ const Transactions = () => {
           ))
         ) : (
           <div className="bg-white/70 border border-bloom-brown/5 rounded-3xl text-center px-6 py-12">
-            <p className="font-bold text-bloom-brown-dark">No payments found</p>
-            <p className="text-sm text-bloom-brown/60 mt-2">Try changing your search or filters.</p>
+            <p className="font-bold text-bloom-brown-dark">No matching payments</p>
+            <p className="text-sm text-bloom-brown/60 mt-2">Try a different search or clear your filters.</p>
+            <button onClick={() => { setSearchTerm(''); setSelectedMonth('All'); setSelectedGroupName('All'); }} className="mt-4 px-5 py-3 bg-bloom-brown text-white rounded-xl font-bold">Clear filters</button>
           </div>
         )}
 

@@ -23,4 +23,22 @@ instance.interceptors.request.use((config) => {
   return config;
 });
 
+instance.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const isExpiredAuth = error.response?.status === 401 && [
+      'Token is not valid',
+      'No token, authorization denied'
+    ].includes(error.response?.data?.message);
+
+    if (isExpiredAuth && localStorage.getItem('token')) {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      window.dispatchEvent(new Event('bloom:session-expired'));
+    }
+
+    return Promise.reject(error);
+  }
+);
+
 export default instance;

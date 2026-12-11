@@ -1,0 +1,70 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const controller = require('../modules/cooperatives/controller/cooperativeController');
+const service = require('../modules/cooperatives/service/cooperativeService');
+
+function response() {
+  return {
+    statusCode: 200,
+    body: null,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+    send(body) { this.body = body; return this; }
+  };
+}
+
+const validAjo = {
+  contributionAmount: 5000,
+  participantCount: 8,
+  personalRound: 3,
+  schedule: { frequency: 'weekly', every: 2, weekday: 3 }
+};
+
+test('group setup accepts flexible schedules such as every other Wednesday', () => {
+  assert.equal(controller.validateGroup({ name: 'Ajo', mode: 'personal', planType: 'ajo', ajo: validAjo }), null);
+});
+
+test('group setup rejects invalid participant, rotation, and twice-monthly dates', () => {
+  assert.match(controller.validateGroup({ name: 'Ajo', planType: 'ajo', ajo: { ...validAjo, participantCount: 1 } }), /at least two participants/);
+  assert.match(controller.validateGroup({ name: 'Ajo', planType: 'ajo', ajo: { ...validAjo, personalRound: 9 } }), /within the participant count/);
+  assert.match(controller.validateGroup({
+    name: 'Ajo', planType: 'ajo', ajo: { ...validAjo, schedule: { frequency: 'twiceMonthly', daysOfMonth: [15, 15] } }
+  }), /two different contribution dates/);
+});
+
+test('legacy group creation remains a personal flexible plan by default', async () => {
+  const originalCreate = service.create;
+  let captured;
+  service.create = async (userId, data) => { captured = { userId, data }; return { _id: 'group-id', ...data }; };
+  try {
+    const res = response();
+    await controller.create({ body: { name: ' My Society ' }, user: { userId: 'user-id' } }, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(captured.userId, 'user-id');
+    assert.equal(captured.data.name, 'My Society');
+    assert.equal(captured.data.mode, 'personal');
+    assert.equal(captured.data.planType, 'flexible');
+    assert.ok(captured.data.startDate instanceof Date);
+  } finally {
+    service.create = originalCreate;
+  }
+});
+
+test('managed group setup passes its mode and Ajo plan to the service', async () => {
+  const originalCreate = service.create;
+  let captured;
+  service.create = async (_userId, data) => { captured = data; return data; };
+  try {
+    const res = response();
+    await controller.create({
+      body: { name: 'Friends Ajo', mode: 'managed', planType: 'ajo', startDate: '2026-12-01', ajo: validAjo },
+      user: { userId: 'admin-id' }
+    }, res);
+    assert.equal(captured.mode, 'managed');
+    assert.equal(captured.planType, 'ajo');
+    assert.equal(captured.ajo.participantCount, 8);
+    assert.equal(captured.startDate.toISOString(), '2026-12-01T00:00:00.000Z');
+  } finally {
+    service.create = originalCreate;
+  }
+});

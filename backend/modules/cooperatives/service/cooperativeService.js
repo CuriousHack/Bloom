@@ -1,8 +1,13 @@
 const Cooperative = require('../model/Cooperative');
 const Contribution = require('../../contributions/model/Contribution');
 
-async function create(userId, name) {
-  const cooperative = new Cooperative({ name, creator: userId, members: [userId] });
+async function create(userId, groupData) {
+  const cooperative = new Cooperative({
+    ...groupData,
+    creator: userId,
+    members: [userId],
+    status: groupData.mode === 'managed' ? 'pending' : 'active'
+  });
   return cooperative.save();
 }
 
