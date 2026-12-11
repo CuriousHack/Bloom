@@ -11,6 +11,7 @@ const Stats = () => {
   const [groups, setGroups] = useState([]);
   const [payments, setPayments] = useState([]);
   const [period, setPeriod] = useState(3);
+  const [selectedPeriodKey, setSelectedPeriodKey] = useState(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
 
@@ -54,6 +55,7 @@ const Stats = () => {
     ? ((currentMonthTotal - previousMonthTotal) / previousMonthTotal) * 100
     : null;
   const maxMonthlyTotal = Math.max(...periods.map((item) => item.total), 1);
+  const selectedPeriod = periods.find((item) => item.key === selectedPeriodKey) || periods.at(-1);
 
   if (loading) return <div className="h-screen bg-bloom-cream flex items-center justify-center font-bold text-bloom-brown">ANALYZING...</div>;
 
@@ -91,13 +93,13 @@ const Stats = () => {
           </div>
           {payments.length === 0 ? <p className="text-sm text-bloom-brown/65 py-8 text-center">Your contribution trend will appear after your first payment.</p> : (
             <div className="mt-6 grid w-full min-w-0 gap-1 sm:gap-2 h-36" style={{ gridTemplateColumns: `repeat(${periods.length}, minmax(0, 1fr))` }} role="img" aria-label={`${period} month contribution chart`}>
-              {periods.map((item) => <div key={item.key} className="min-w-0 h-full flex flex-col justify-end items-center gap-2 overflow-hidden" title={`${item.label}: ${money(item.total)}`}>
-                <span className="max-w-full truncate text-[9px] text-bloom-brown/70">{item.total ? money(item.total) : '—'}</span>
-                <div className="w-full rounded-t-lg bg-bloom-brown" style={{ height: `${Math.max(item.total ? item.total / maxMonthlyTotal * 100 : 0, 3)}%`, opacity: item.total ? 1 : .15 }} />
+              {periods.map((item) => <button type="button" key={item.key} onClick={() => setSelectedPeriodKey(item.key)} aria-label={`${item.label}: ${money(item.total)}`} aria-pressed={selectedPeriod?.key === item.key} className="min-w-0 h-full flex flex-col justify-end items-center gap-2 overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-bloom-brown rounded-lg" title={`${item.label}: ${money(item.total)}`}>
+                <div className="w-full rounded-t-lg bg-bloom-brown transition-colors" style={{ height: `${Math.max(item.total ? item.total / maxMonthlyTotal * 100 : 0, 3)}%`, opacity: item.total ? 1 : .15, backgroundColor: selectedPeriod?.key === item.key ? '#8D6E63' : undefined }} />
                 <span className="text-[10px] text-bloom-brown/70">{item.label}</span>
-              </div>)}
+              </button>)}
             </div>
           )}
+          {payments.length > 0 && selectedPeriod && <p aria-live="polite" className="mt-3 text-sm font-semibold text-bloom-brown-dark text-center">{selectedPeriod.label}: {money(selectedPeriod.total)} contributed</p>}
           <p className="text-xs text-bloom-brown/60 mt-4 border-t border-bloom-brown/10 pt-4">
             {growth === null ? 'Month-over-month change will appear after contributions in two consecutive months.' : `${growth >= 0 ? 'Up' : 'Down'} ${Math.abs(growth).toFixed(1)}% in contributions vs. last month.`}
           </p>
