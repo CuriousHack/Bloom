@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 const cors = require('cors');
 const path = require('path');
 require('dotenv').config();
-const authRoutes = require('./routes/auth');
+const authRoutes = require('./modules/auth/route');
 
 const app = express();
 
@@ -33,8 +33,8 @@ mongoose.connect(process.env.MONGO_URI)
   .catch(err => console.log("❌ Connection Error:", err));
 
 app.use('/api/auth', authRoutes);
-app.use('/api/cooperatives', require('./routes/cooperatives'));
-app.use('/api/contributions', require('./routes/contributions'));
+app.use('/api/cooperatives', require('./modules/cooperatives/route'));
+app.use('/api/contributions', require('./modules/contributions/route'));
 
 // Add a simple health check instead (Optional but helpful for Render)
 app.get('/api/health', (req, res) => res.json({ status: 'Bloom API is live' }));

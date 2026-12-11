@@ -6,7 +6,7 @@ const ContributionSchema = new mongoose.Schema({
   amount: { type: Number, required: true },
   date: { type: Date, required: true },
   description: String,
-  monthKey: { type: String } // e.g., "March 2026" for easy grouping
+  monthKey: { type: String }
 });
 
 module.exports = mongoose.model('Contribution', ContributionSchema);

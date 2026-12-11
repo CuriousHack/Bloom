@@ -1,0 +1,18 @@
+const Cooperative = require('../model/Cooperative');
+const Contribution = require('../../contributions/model/Contribution');
+
+async function create(userId, name) {
+  const cooperative = new Cooperative({ name, creator: userId, members: [userId] });
+  return cooperative.save();
+}
+
+async function listForUser(userId) {
+  const groups = await Cooperative.find({ members: userId }).lean();
+  return Promise.all(groups.map(async (group) => {
+    const contributions = await Contribution.find({ cooperative: group._id, user: userId });
+    const balance = contributions.reduce((acc, curr) => acc + curr.amount, 0);
+    return { ...group, balance };
+  }));
+}
+
+module.exports = { create, listForUser };
