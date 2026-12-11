@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, ChevronRight, Calendar, Users,ListTree, ArrowLeft, User, Home, PieChart } from 'lucide-react';
+import { Plus, ChevronRight, Calendar, Users,ListTree, ArrowLeft, User, Home, PieChart, Check, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Link } from 'react-router-dom';
 import api from '../api/axios';
@@ -22,6 +22,13 @@ const formatCompactNumber = (number) => {
   return `₦${formatter.format(number).replace('T', 'K')}`; 
 };
 
+const getParticipantCount = (group) => {
+  const members = group.members || [];
+  const adminIsMember = members.some((member) => String(member._id || member) === String(group.creator?._id || group.creator));
+  const excludeAdmin = group.mode === 'managed' && group.planType === 'ajo' && group.ajo?.adminParticipates === false && adminIsMember;
+  return members.length - (excludeAdmin ? 1 : 0);
+};
+
 const Dashboard = () => {
   const [groups, setGroups] = useState([]);
   const [selectedGroup, setSelectedGroup] = useState(null); // The "Drill Down" state
@@ -39,6 +46,9 @@ const Dashboard = () => {
   const [joinRequests, setJoinRequests] = useState([]);
   const [joinRequestsError, setJoinRequestsError] = useState('');
   const [reviewingRequestId, setReviewingRequestId] = useState('');
+  const [contributionReviews, setContributionReviews] = useState([]);
+  const [contributionReviewError, setContributionReviewError] = useState('');
+  const [reviewingContributionId, setReviewingContributionId] = useState('');
   const currentUserId = (() => {
     try {
       const user = JSON.parse(localStorage.getItem('user') || '{}');
@@ -63,9 +73,12 @@ const Dashboard = () => {
   useEffect(() => {
     setJoinRequests([]);
     setJoinRequestsError('');
+    setContributionReviews([]);
+    setContributionReviewError('');
     const creatorId = selectedGroup?.creator?._id || selectedGroup?.creator;
     if (selectedGroup?.mode === 'managed' && String(creatorId) === String(currentUserId)) {
       fetchJoinRequests(selectedGroup._id);
+      fetchContributionReviews(selectedGroup._id);
     }
   }, [selectedGroup?._id, selectedGroup?.mode, currentUserId]);
 
@@ -102,6 +115,34 @@ const Dashboard = () => {
       setJoinRequests(res.data);
     } catch (err) {
       setJoinRequestsError(err.response?.data?.message || 'Could not load join requests.');
+    }
+  };
+
+  const fetchContributionReviews = async (groupId) => {
+    try {
+      const res = await api.get('/contributions/review');
+      setContributionReviews(res.data.filter((item) => String(item.cooperative?._id || item.cooperative) === String(groupId)));
+      setContributionReviewError('');
+    } catch (err) {
+      setContributionReviewError(err.response?.data?.message || 'Could not load contribution reviews.');
+    }
+  };
+
+  const handleReviewContribution = async (contributionId, decision) => {
+    setReviewingContributionId(contributionId);
+    try {
+      await api.put(`/contributions/${contributionId}/review`, { decision });
+      await fetchContributionReviews(selectedGroup._id);
+      await fetchContributions(selectedGroup._id);
+      const updatedGroups = await api.get('/cooperatives');
+      setGroups(updatedGroups.data);
+      const current = updatedGroups.data.find((group) => group._id === selectedGroup._id);
+      if (current) setSelectedGroup(current);
+      toast.success(decision === 'approve' ? 'Contribution approved.' : 'Contribution rejected.');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not review this contribution.');
+    } finally {
+      setReviewingContributionId('');
     }
   };
 
@@ -174,6 +215,11 @@ const Dashboard = () => {
   const handlePaymentSuccess = (newPayment) => {
     // Update the local contributions list
     setContributions(prev => [newPayment, ...prev]);
+
+    if (newPayment.approvalStatus === 'pending') {
+      fetchContributionReviews(selectedGroup._id);
+      return;
+    }
     
     // Update the balance of the current group in the groups list
     setGroups(prevGroups => prevGroups.map(g => 
@@ -190,12 +236,16 @@ const Dashboard = () => {
   };
 
   const totalGlobalBalance = groups.reduce((acc, curr) => acc + (curr.balance || 0), 0);
+  const adminExcludedFromRotation = selectedGroup?.mode === 'managed' && selectedGroup?.planType === 'ajo' &&
+    selectedGroup?.ajo?.adminParticipates === false &&
+    String(selectedGroup.creator?._id || selectedGroup.creator) === String(currentUserId);
+  const paymentDisabled = Boolean(selectedGroup?.status === 'pending' || adminExcludedFromRotation);
 
   if (loading) return <div role="status" className="h-screen flex items-center justify-center bg-bloom-cream text-bloom-brown font-bold">Loading your societies…</div>;
 
 
   const groupByMonth = (data) => {
-    return data.reduce((acc, contribution) => {
+    return data.filter((contribution) => !contribution.approvalStatus || contribution.approvalStatus === 'approved').reduce((acc, contribution) => {
       const date = new Date(contribution.date);
       const monthYear = date.toLocaleString('default', { month: 'long', year: 'numeric' });
       
@@ -286,8 +336,8 @@ const formattedBalance = currentDisplayBalance > 9999999
                   <div className="text-left">
                     <h4 className="font-bold text-bloom-brown-dark text-base">{group.name}</h4>
                     <p className="text-[10px] text-bloom-brown/40 font-semibold uppercase tracking-wider">
-                      {group.status === 'pending' && group.ajo?.participantCount
-                        ? `${group.members?.length || 0} of ${group.ajo.participantCount} participants · Pending`
+                      {group.planType === 'ajo' && group.mode === 'managed' && group.ajo?.participantCount
+                        ? `${getParticipantCount(group)} of ${group.ajo.participantCount} contributors${group.status === 'pending' ? ' · Pending' : ''}`
                         : `${group.members?.length || 0} ${(group.members?.length || 0) === 1 ? 'member' : 'members'}`}
                     </p>
                   </div>
@@ -341,7 +391,38 @@ const formattedBalance = currentDisplayBalance > 9999999
                       </li>)}
                     </ul>}
                   </div>
+                  <div className="border-t border-bloom-brown/10 pt-4">
+                    <h4 className="font-semibold text-bloom-brown-dark">Contribution approvals</h4>
+                    {contributionReviewError ? <div role="alert" className="mt-2 text-sm text-red-800"><p>{contributionReviewError}</p><button onClick={() => fetchContributionReviews(selectedGroup._id)} className="mt-2 underline">Retry</button></div> : contributionReviews.length === 0 ? <p className="text-sm text-bloom-brown/60 mt-2">No contributions waiting for review.</p> : <ul className="mt-3 space-y-3">
+                      {contributionReviews.map((item) => {
+                        const changes = item.pendingUpdate?.changes;
+                        const isUpdate = Boolean(changes);
+                        const shownAmount = isUpdate ? (changes.amount?.to ?? item.amount) : item.amount;
+                        return <li key={item._id} className="rounded-xl bg-bloom-cream/60 p-3 space-y-2">
+                          <div className="flex justify-between gap-3 text-sm">
+                            <div><p className="font-semibold text-bloom-brown-dark">{item.user?.fullName || 'Member'} · {isUpdate ? 'Edit request' : 'New contribution'}</p><p className="text-xs text-bloom-brown/65 mt-1">{new Date(item.date).toLocaleDateString()}</p></div>
+                            <p className="font-bold text-bloom-brown">₦{Number(shownAmount).toLocaleString()}</p>
+                          </div>
+                          {isUpdate && <ul className="text-xs text-bloom-brown/70 space-y-1">{Object.entries(changes).map(([field, value]) => <li key={field}>{({amount:'Amount',description:'Note',date:'Date'}[field] || field)}: {field === 'amount' ? `₦${Number(value.from).toLocaleString()} → ₦${Number(value.to).toLocaleString()}` : field === 'date' ? `${new Date(value.from).toLocaleDateString()} → ${new Date(value.to).toLocaleDateString()}` : `${value.from || '(empty)'} → ${value.to || '(empty)'}`}</li>)}</ul>}
+                          {!isUpdate && item.description && <p className="text-xs text-bloom-brown/65">{item.description}</p>}
+                          <div className="flex gap-2 pt-1">
+                            <button onClick={() => handleReviewContribution(item._id, 'approve')} disabled={reviewingContributionId === item._id} className="flex-1 flex items-center justify-center gap-1 rounded-lg bg-bloom-brown text-white px-3 py-2 text-xs font-bold disabled:opacity-60"><Check size={14}/> Approve</button>
+                            <button onClick={() => handleReviewContribution(item._id, 'reject')} disabled={reviewingContributionId === item._id} className="flex-1 flex items-center justify-center gap-1 rounded-lg border border-bloom-brown/20 text-bloom-brown px-3 py-2 text-xs font-bold disabled:opacity-60"><X size={14}/> Reject</button>
+                          </div>
+                        </li>;
+                      })}
+                    </ul>}
+                  </div>
                 </>}
+              </section>}
+              {contributions.some((item) => item.approvalStatus === 'pending') && <section className="rounded-3xl border border-amber-200 bg-amber-50/80 p-5">
+                <h4 className="font-bold text-bloom-brown-dark">Awaiting admin approval</h4>
+                <ul className="mt-3 space-y-2">{contributions.filter((item) => item.approvalStatus === 'pending').map((item) => <li key={item._id} className="flex justify-between gap-3 text-sm"><span>{new Date(item.date).toLocaleDateString()} · {item.description || 'Contribution'}</span><span className="shrink-0 font-bold">₦{Number(item.amount).toLocaleString()}</span></li>)}</ul>
+                <p className="mt-2 text-xs text-bloom-brown/65">These amounts are not included in your saved balance until approved.</p>
+              </section>}
+              {contributions.some((item) => item.pendingUpdate?.changes) && <section className="rounded-3xl border border-amber-200 bg-amber-50/80 p-5">
+                <h4 className="font-bold text-bloom-brown-dark">Edits awaiting admin approval</h4>
+                <p className="mt-2 text-sm text-bloom-brown/70">Your requested changes are pending review. Existing saved values remain in your balance until the admin approves them.</p>
               </section>}
               <div className="flex justify-between items-center px-2">
                 <h3 className="text-bloom-brown-dark font-bold text-sm uppercase tracking-widest">History</h3>
@@ -393,10 +474,10 @@ const formattedBalance = currentDisplayBalance > 9999999
 
       {/* --- FLOATING ACTION BUTTON --- */}
       <button 
-        disabled={Boolean(selectedGroup?.status === 'pending')}
+        disabled={paymentDisabled}
         className="fixed right-6 bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] bg-bloom-brown-dark text-white w-16 h-16 rounded-[2rem] shadow-2xl flex items-center justify-center active:scale-90 transition-transform z-40 disabled:opacity-60 disabled:cursor-not-allowed"
         onClick={() => {
-          if (selectedGroup?.status === 'pending') return;
+          if (paymentDisabled) return;
           if (selectedGroup) {
             setIsPaymentModalOpen(true); // Open payment modal if inside a group
           } else {
@@ -408,7 +489,7 @@ const formattedBalance = currentDisplayBalance > 9999999
         
         {/* Dynamic Floating Label */}
         <span className="absolute -top-10 bg-bloom-brown text-white text-[10px] px-3 py-1 rounded-full font-bold uppercase tracking-widest animate-bounce shadow-lg">
-          {selectedGroup?.status === 'pending' ? 'Pending activation' : selectedGroup ? "Add Payment" : "New Group"}
+          {selectedGroup?.status === 'pending' ? 'Pending activation' : adminExcludedFromRotation ? 'Not in rotation' : selectedGroup ? "Add Payment" : "New Group"}
         </span>
       </button>
 

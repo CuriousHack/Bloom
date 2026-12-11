@@ -8,9 +8,13 @@ function getCreationTime(contribution) {
 }
 
 async function create(userId, { amount, date, description, cooperativeId }) {
-  const cooperative = await Cooperative.findOne({ _id: cooperativeId, members: userId }).select('_id status mode');
+  const cooperative = await Cooperative.findOne({ _id: cooperativeId, members: userId }).select('_id status mode creator planType ajo');
   if (!cooperative) return { forbidden: true };
   if (cooperative.status === 'pending') return { pending: true };
+  if (cooperative.mode === 'managed' && cooperative.planType === 'ajo' &&
+    cooperative.creator?.toString() === userId && cooperative.ajo?.adminParticipates === false) {
+    return { notParticipant: true };
+  }
   const contribution = new Contribution({
     user: userId,
     cooperative: cooperativeId,

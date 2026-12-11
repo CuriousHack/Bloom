@@ -15,6 +15,7 @@ const initialForm = () => ({
   startDate: localToday(),
   contributionAmount: '',
   participantCount: '2',
+  adminParticipates: false,
   personalRound: '',
   frequency: 'weekly',
   every: '1',
@@ -47,6 +48,7 @@ const CreateGroupModal = ({ isOpen, onClose, onGroupCreated }) => {
       payload.ajo = {
         contributionAmount: Number(form.contributionAmount),
         participantCount: Number(form.participantCount),
+        ...(form.mode === 'managed' ? { adminParticipates: form.adminParticipates } : {}),
         ...(form.mode === 'personal' && form.personalRound ? { personalRound: Number(form.personalRound) } : {}),
         schedule: {
           frequency: form.frequency,
@@ -114,9 +116,14 @@ const CreateGroupModal = ({ isOpen, onClose, onGroupCreated }) => {
             <Field label="Contribution per round">
               <div className="flex items-center gap-2"><span className="font-bold text-bloom-brown">₦</span><input required type="number" min="0.01" step="0.01" value={form.contributionAmount} onChange={(event) => update('contributionAmount', event.target.value)} className={inputClass} placeholder="Amount" disabled={isSubmitting} /></div>
             </Field>
-            <Field label="Total participants">
+            <Field label="Total contributors in rotation">
               <input required type="number" min="2" step="1" value={form.participantCount} onChange={(event) => update('participantCount', event.target.value)} className={inputClass} disabled={isSubmitting} />
+              <p className="text-xs text-bloom-brown/60 mt-2">Set the number of people who will take turns receiving the pot.</p>
             </Field>
+            {form.mode === 'managed' && <label className="flex items-start gap-3 rounded-xl border border-bloom-brown/10 bg-white p-3 text-sm text-bloom-brown-dark">
+              <input type="checkbox" checked={form.adminParticipates} onChange={(event) => update('adminParticipates', event.target.checked)} className="mt-1 accent-bloom-brown" disabled={isSubmitting} />
+              <span><span className="font-semibold">Include me as a contributor</span><span className="block text-xs text-bloom-brown/60 mt-1">When selected, you count toward the rotation and can contribute like other members. Leave unchecked to manage without joining the rotation.</span></span>
+            </label>}
             {form.mode === 'personal' && <Field label="Your collection round (optional)" hint="You can add this later if you do not know it yet.">
               <input type="number" min="1" max={form.participantCount || undefined} step="1" value={form.personalRound} onChange={(event) => update('personalRound', event.target.value)} className={inputClass} placeholder="Round number" disabled={isSubmitting} />
             </Field>}

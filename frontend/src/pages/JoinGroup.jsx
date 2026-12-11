@@ -65,6 +65,7 @@ const JoinGroup = () => {
           <div className="w-12 h-12 rounded-2xl bg-bloom-sand/40 text-bloom-brown grid place-items-center"><Users size={23} /></div>
           <h1 className="text-2xl font-bold text-bloom-brown-dark mt-4">Join {group.name}</h1>
           <p className="text-sm text-bloom-brown/65 mt-2">{group.planType === 'ajo' ? 'Ajo rotating pot' : 'Managed savings group'} · {group.memberCount}{group.participantCount ? ` of ${group.participantCount} participants` : ' members'}</p>
+          {group.planType === 'ajo' && <p className="text-xs text-bloom-brown/60 mt-1">Group admin {group.adminParticipates ? 'is participating in' : 'is managing outside'} the rotation.</p>}
           {group.admin && <div className="mt-5 rounded-2xl bg-bloom-cream/70 p-4">
             <p className="text-xs uppercase tracking-wide text-bloom-brown/60 font-bold">Group admin</p>
             <p className="font-semibold text-bloom-brown-dark mt-1">{group.admin.fullName}</p>

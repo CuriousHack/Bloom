@@ -3,7 +3,8 @@ import { Lock } from 'lucide-react';
 import api from '../api/axios';
 import toast from 'react-hot-toast';
 
-const EDIT_WINDOW_MS = 12 * 60 * 60 * 1000;
+const PERSONAL_EDIT_WINDOW_MS = 12 * 60 * 60 * 1000;
+const MANAGED_EDIT_WINDOW_MS = 60 * 60 * 1000;
 const formatDateTime = (value) => value ? new Date(value).toLocaleString() : 'Unknown time';
 const formatField = (field) => ({ amount: 'Amount', description: 'Description', date: 'Payment date' }[field] || field);
 const formatValue = (field, value) => {
@@ -33,7 +34,9 @@ const EditTransactionModal = ({ isOpen, onClose, transaction, onUpdateSuccess })
   }, [transaction]);
 
   const createdAt = getCreatedAt(transaction);
-  const lockExpiresAt = createdAt ? new Date(createdAt.getTime() + EDIT_WINDOW_MS) : null;
+  const isManaged = transaction?.cooperative?.mode === 'managed';
+  const editWindowHours = isManaged ? 1 : 12;
+  const lockExpiresAt = createdAt ? new Date(createdAt.getTime() + (isManaged ? MANAGED_EDIT_WINDOW_MS : PERSONAL_EDIT_WINDOW_MS)) : null;
   const isEditable = Boolean(lockExpiresAt && Date.now() < lockExpiresAt.getTime());
   const latestChange = transaction?.changeHistory?.at(-1);
 
@@ -44,7 +47,7 @@ const EditTransactionModal = ({ isOpen, onClose, transaction, onUpdateSuccess })
       const res = await api.put(`/contributions/${transaction._id}`, { amount, description, date });
       onUpdateSuccess(res.data);
       onClose();
-      toast.success('Payment updated');
+      toast.success(res.data.updatePending || res.data.pendingUpdate?.changes ? 'Edit submitted for admin approval.' : 'Payment updated');
     } catch (err) {
       toast.error(err.response?.data?.message || 'Update failed');
     } finally {
@@ -62,9 +65,13 @@ const EditTransactionModal = ({ isOpen, onClose, transaction, onUpdateSuccess })
         <h3 id="edit-payment-title" className="text-xl font-bold text-bloom-brown-dark">{isEditable ? 'Edit payment' : 'Payment details'}</h3>
         <p className="text-xs text-bloom-brown/65 mt-2">Created {formatDateTime(createdAt)}</p>
 
+        {transaction.approvalStatus === 'pending' && <div className="mt-4 rounded-2xl bg-amber-50 p-4 text-sm text-bloom-brown-dark">This contribution is waiting for admin approval.</div>}
+        {transaction.approvalStatus === 'rejected' && <div className="mt-4 rounded-2xl bg-red-50 p-4 text-sm text-red-900">This contribution was rejected by the group admin.</div>}
+        {transaction.pendingUpdate?.changes && <div className="mt-4 rounded-2xl bg-amber-50 p-4 text-sm text-bloom-brown-dark">Your latest edit is waiting for admin approval. The saved values remain unchanged until it is approved.</div>}
+
         {!isEditable && <div className="mt-4 flex gap-3 rounded-2xl bg-bloom-sand/40 p-4 text-sm text-bloom-brown-dark">
           <Lock size={18} className="shrink-0 mt-0.5" />
-          <p>This payment is locked. Changes are allowed only within 12 hours of creation.</p>
+          <p>This payment is locked. Changes are allowed only within {editWindowHours} hour{editWindowHours === 1 ? '' : 's'} of creation.</p>
         </div>}
 
         {isEditable ? <form onSubmit={handleUpdate} className="mt-5 space-y-4">
@@ -95,7 +102,7 @@ const EditTransactionModal = ({ isOpen, onClose, transaction, onUpdateSuccess })
             </li>
           ))}</ol> : <p className="mt-2 text-sm text-bloom-brown/65">No changes recorded.</p>}
           {transaction.lastUpdatedAt && <p className="mt-3 text-xs text-bloom-brown/65">Last updated {formatDateTime(transaction.lastUpdatedAt)}</p>}
-          {isEditable && lockExpiresAt && <p className="mt-3 text-xs text-bloom-brown/65">Editing closes {formatDateTime(lockExpiresAt)}.</p>}
+          {isEditable && lockExpiresAt && <p className="mt-3 text-xs text-bloom-brown/65">Editing closes {formatDateTime(lockExpiresAt)}. {isManaged && transaction.approvalStatus !== 'pending' ? 'Edits need admin approval.' : ''}</p>}
         </section>
 
         {!isEditable && <button type="button" onClick={onClose} className="mt-6 w-full rounded-2xl border border-bloom-brown/15 py-4 font-semibold text-bloom-brown">Close</button>}

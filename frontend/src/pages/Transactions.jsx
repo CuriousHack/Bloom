@@ -135,6 +135,9 @@ const Transactions = () => {
                   <p className="text-[10px] text-bloom-brown/60 uppercase font-bold tracking-widest">
                     {p.cooperative?.name || 'Bloom'} • {p.description || 'Contribution'}
                   </p>
+                  {(p.approvalStatus === 'pending' || p.approvalStatus === 'rejected' || p.pendingUpdate?.changes) && <span className={`mt-1 inline-flex rounded-full px-2 py-1 text-[9px] font-bold uppercase tracking-wide ${p.approvalStatus === 'rejected' ? 'bg-red-50 text-red-800' : 'bg-amber-50 text-amber-900'}`}>
+                    {p.pendingUpdate?.changes ? 'Edit awaiting approval' : p.approvalStatus === 'pending' ? 'Awaiting approval' : 'Rejected'}
+                  </span>}
                   <p className="text-[10px] text-bloom-brown/50 mt-1">Tap to edit payment</p>
                   {p.lastUpdatedAt && <p className="text-[10px] text-bloom-brown/65 mt-1">
                     Updated {new Date(p.lastUpdatedAt).toLocaleString()} · {Object.keys(p.changeHistory?.at(-1)?.changes || {}).map((field) => ({ amount: 'amount', description: 'description', date: 'payment date' }[field] || field)).join(', ')} changed

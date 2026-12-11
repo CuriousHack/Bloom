@@ -16,6 +16,9 @@ function validateGroup(body) {
   if (!isObject(ajo) || !isPositiveAmount(ajo.contributionAmount) || !validInteger(ajo.participantCount, 2)) {
     return 'Ajo plans need a positive contribution amount and at least two participants';
   }
+  if (ajo.adminParticipates !== undefined && typeof ajo.adminParticipates !== 'boolean') {
+    return 'Choose whether the admin participates in the Ajo rotation';
+  }
   if (mode === 'personal' && ajo.personalRound !== undefined && !validInteger(ajo.personalRound, 1, Number(ajo.participantCount))) {
     return 'Your collection round must be within the participant count';
   }
@@ -48,7 +51,11 @@ async function create(req, res) {
     planType,
     startDate: startDate ? new Date(startDate) : new Date()
   };
-  if (planType === 'ajo') groupData.ajo = ajo;
+  if (planType === 'ajo') {
+    groupData.ajo = { ...ajo };
+    if (mode === 'managed') groupData.ajo.adminParticipates = ajo.adminParticipates === true;
+    else delete groupData.ajo.adminParticipates;
+  }
 
   try { res.json(await service.create(req.user.userId, groupData)); }
   catch (err) { res.status(500).send('Server Error'); }

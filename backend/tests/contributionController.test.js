@@ -73,6 +73,22 @@ test('contribution service checks society membership before saving', async () =>
   }
 });
 
+test('managed Ajo admin cannot submit as a contributor when they opted out', async () => {
+  const originalFindOne = Cooperative.findOne;
+  Cooperative.findOne = () => ({ select: async () => ({
+    _id: 'group-id', status: 'active', mode: 'managed', planType: 'ajo',
+    creator: { toString: () => 'admin-id' }, ajo: { adminParticipates: false }
+  }) });
+  try {
+    const result = await service.create('admin-id', {
+      cooperativeId: 'group-id', amount: 25, date: '2026-12-11'
+    });
+    assert.deepEqual(result, { notParticipant: true });
+  } finally {
+    Cooperative.findOne = originalFindOne;
+  }
+});
+
 test('update rejects invalid payment IDs and fields', async () => {
   const res = response();
   await controller.update({ params: { id: 'bad-id' }, body: { amount: -2 }, user: { userId: 'user-id' } }, res);

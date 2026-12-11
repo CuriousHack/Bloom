@@ -4,7 +4,17 @@ const User = require('../../auth/model/User');
 
 function isAtCapacity(group) {
   const capacity = group.ajo?.participantCount;
-  return Number.isInteger(capacity) && group.members.length >= capacity;
+  return Number.isInteger(capacity) && participantCount(group) >= capacity;
+}
+
+function participantCount(group) {
+  const members = group.members || [];
+  const adminIsMember = group.creator && members.some((member) =>
+    (member._id || member).toString() === group.creator.toString()
+  );
+  const adminExcluded = group.mode === 'managed' && group.planType === 'ajo' &&
+    group.ajo?.adminParticipates === false && adminIsMember;
+  return members.length - (adminExcluded ? 1 : 0);
 }
 
 async function getJoinPreview(code) {
@@ -20,8 +30,9 @@ async function getJoinPreview(code) {
       status: group.status,
       startDate: group.startDate,
       admin: group.creator ? { fullName: group.creator.fullName, email: group.creator.email } : null,
-      memberCount: group.members.length,
-      participantCount: group.ajo?.participantCount
+      memberCount: participantCount(group),
+      participantCount: group.ajo?.participantCount,
+      adminParticipates: group.ajo?.adminParticipates !== false
     }
   };
 }
@@ -89,4 +100,4 @@ async function reviewJoinRequest(groupId, requestId, adminId, decision) {
   return { request, group };
 }
 
-module.exports = { getJoinPreview, requestToJoin, addMemberByEmail, listJoinRequests, reviewJoinRequest };
+module.exports = { getJoinPreview, requestToJoin, addMemberByEmail, listJoinRequests, reviewJoinRequest, isAtCapacity };

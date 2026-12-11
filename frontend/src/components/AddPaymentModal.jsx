@@ -24,7 +24,7 @@ const AddPaymentModal = ({ isOpen, onClose, selectedGroup, onPaymentSuccess }) =
         date: date || new Date().toISOString()
       });
 
-      toast.success("Payment Recorded! 💰", { id: loadingToast });
+      toast.success(res.data.approvalStatus === 'pending' ? 'Contribution submitted for admin approval.' : 'Payment recorded! 💰', { id: loadingToast });
       
       // Trigger refresh in the parent Dashboard
       onPaymentSuccess(res.data); 

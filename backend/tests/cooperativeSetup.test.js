@@ -23,6 +23,8 @@ const validAjo = {
 
 test('group setup accepts flexible schedules such as every other Wednesday', () => {
   assert.equal(controller.validateGroup({ name: 'Ajo', mode: 'personal', planType: 'ajo', ajo: validAjo }), null);
+  assert.equal(controller.validateGroup({ name: 'Ajo', mode: 'managed', planType: 'ajo', ajo: { ...validAjo, adminParticipates: true } }), null);
+  assert.match(controller.validateGroup({ name: 'Ajo', mode: 'managed', planType: 'ajo', ajo: { ...validAjo, adminParticipates: 'yes' } }), /whether the admin participates/);
 });
 
 test('group setup rejects invalid participant, rotation, and twice-monthly dates', () => {
@@ -64,10 +66,25 @@ test('managed group setup passes its mode and Ajo plan to the service', async ()
     assert.equal(captured.mode, 'managed');
     assert.equal(captured.planType, 'ajo');
     assert.equal(captured.ajo.participantCount, 8);
+    assert.equal(captured.ajo.adminParticipates, false);
     assert.equal(captured.startDate.toISOString(), '2026-12-01T00:00:00.000Z');
   } finally {
     service.create = originalCreate;
   }
+});
+
+test('managed Ajo capacity counts the admin only when they opt into the rotation', () => {
+  const membershipService = require('../modules/cooperatives/service/membershipService');
+  const base = {
+    mode: 'managed',
+    planType: 'ajo',
+    creator: { toString: () => 'admin-id' },
+    ajo: { participantCount: 2 },
+    members: [{ toString: () => 'admin-id' }, { toString: () => 'member-id' }]
+  };
+  assert.equal(membershipService.isAtCapacity({ ...base, ajo: { ...base.ajo, adminParticipates: false } }), false);
+  assert.equal(membershipService.isAtCapacity({ ...base, ajo: { ...base.ajo, adminParticipates: true } }), true);
+  assert.equal(membershipService.isAtCapacity({ ...base, ajo: { ...base.ajo, adminParticipates: false }, members: [...base.members, { toString: () => 'second-member' }] }), true);
 });
 
 test('only the creator can activate a managed group', async () => {

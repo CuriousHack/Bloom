@@ -11,6 +11,9 @@ const AjoScheduleSchema = new mongoose.Schema({
 const AjoPlanSchema = new mongoose.Schema({
   contributionAmount: { type: Number, min: 0 },
   participantCount: { type: Number, min: 2 },
+  // Managed-group admins may administer without joining the contribution rotation.
+  // Default true preserves the existing interpretation for Ajo groups created before this option existed.
+  adminParticipates: { type: Boolean, default: true },
   // Personal Ajo plans track the user's own place in the rotation.
   personalRound: { type: Number, min: 1 },
   schedule: { type: AjoScheduleSchema }
