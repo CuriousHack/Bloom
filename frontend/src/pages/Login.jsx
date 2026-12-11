@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { Lock, Mail, Eye, EyeOff } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import api from '../api/axios';
 import toast from 'react-hot-toast';
 
 const Login = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [showPassword, setShowPassword] = useState(false);
   const [formData, setFormData] = useState({ email: '', password: '' });
   const [loading, setLoading] = useState(false);
@@ -21,7 +22,8 @@ const Login = () => {
     toast.success(`Welcome back, ${res.data.user.fullName}!`); // Friendly toast
     localStorage.setItem('token', res.data.token);
     localStorage.setItem('user', JSON.stringify(res.data.user));
-    navigate('/dashboard');
+    const returnTo = location.state?.from;
+    navigate(returnTo ? `${returnTo.pathname}${returnTo.search || ''}${returnTo.hash || ''}` : '/dashboard', { replace: true });
   } catch (err) {
     const message = err.response?.data?.message || "Login failed";
     setError(message);

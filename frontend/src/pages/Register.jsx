@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Lock, Mail, User, Eye, EyeOff } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
 
@@ -13,6 +13,7 @@ const getPasswordRules = (password) => ({
 
 const Register = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [showPassword, setShowPassword] = useState(false);
   const [formData, setFormData] = useState({ 
     fullName: '', 
@@ -42,7 +43,8 @@ const Register = () => {
       localStorage.setItem('token', res.data.token);
       localStorage.setItem('user', JSON.stringify(res.data.user));
       toast.success(`Welcome to Bloom, ${res.data.user.fullName}! 🌱`);
-      navigate('/dashboard');
+      const returnTo = location.state?.from;
+      navigate(returnTo ? `${returnTo.pathname}${returnTo.search || ''}${returnTo.hash || ''}` : '/dashboard', { replace: true });
     } catch (err) {
       const message = err.response?.data?.message || 'Registration failed. Try again.';
       setError(message);

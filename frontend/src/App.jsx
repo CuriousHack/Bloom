@@ -10,6 +10,7 @@ import Dashboard from './pages/Dashboard';
 import Profile from './pages/Profile';
 import Transactions from './pages/Transactions';
 import Stats from './pages/Stats';
+import JoinGroup from './pages/JoinGroup';
 
 // Components
 import UpdatePrompt from './components/UpdatePrompt';
@@ -68,6 +69,8 @@ function App() {
             } 
           />
           <Route path="/transactions/:groupId" element={<ProtectedRoute><Transactions /></ProtectedRoute>} />
+          <Route path="/join" element={<ProtectedRoute><JoinGroup /></ProtectedRoute>} />
+          <Route path="/join/:code" element={<ProtectedRoute><JoinGroup /></ProtectedRoute>} />
 
           <Route 
             path="/stats" 

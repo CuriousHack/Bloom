@@ -34,6 +34,11 @@ const Dashboard = () => {
   const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [isActivatingGroup, setIsActivatingGroup] = useState(false);
+  const [memberEmail, setMemberEmail] = useState('');
+  const [isAddingMember, setIsAddingMember] = useState(false);
+  const [joinRequests, setJoinRequests] = useState([]);
+  const [joinRequestsError, setJoinRequestsError] = useState('');
+  const [reviewingRequestId, setReviewingRequestId] = useState('');
   const currentUserId = (() => {
     try {
       const user = JSON.parse(localStorage.getItem('user') || '{}');
@@ -54,6 +59,15 @@ const Dashboard = () => {
       fetchContributions(selectedGroup._id);
     }
   }, [selectedGroup]);
+
+  useEffect(() => {
+    setJoinRequests([]);
+    setJoinRequestsError('');
+    const creatorId = selectedGroup?.creator?._id || selectedGroup?.creator;
+    if (selectedGroup?.mode === 'managed' && String(creatorId) === String(currentUserId)) {
+      fetchJoinRequests(selectedGroup._id);
+    }
+  }, [selectedGroup?._id, selectedGroup?.mode, currentUserId]);
 
   const fetchGroups = async () => {
     setLoading(true);
@@ -79,6 +93,62 @@ const Dashboard = () => {
       setContributionsError('We couldn’t load this society’s payment history. Try again.');
     } finally {
       setContributionsLoading(false);
+    }
+  };
+
+  const fetchJoinRequests = async (groupId) => {
+    try {
+      const res = await api.get(`/cooperatives/${groupId}/join-requests`);
+      setJoinRequests(res.data);
+    } catch (err) {
+      setJoinRequestsError(err.response?.data?.message || 'Could not load join requests.');
+    }
+  };
+
+  const handleAddMember = async (event) => {
+    event.preventDefault();
+    if (!memberEmail.trim() || !selectedGroup) return;
+    setIsAddingMember(true);
+    try {
+      const res = await api.post(`/cooperatives/${selectedGroup._id}/members`, { email: memberEmail.trim() });
+      const groupsRes = await api.get('/cooperatives');
+      setGroups(groupsRes.data);
+      const refreshedGroup = groupsRes.data.find((group) => group._id === res.data.group._id) || res.data.group;
+      setSelectedGroup(refreshedGroup);
+      setMemberEmail('');
+      toast.success(`${res.data.member.fullName} added to the group.`);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not add this member.');
+    } finally {
+      setIsAddingMember(false);
+    }
+  };
+
+  const handleShareJoinLink = async () => {
+    if (!selectedGroup?.joinCode) return;
+    const link = `${window.location.origin}/join/${selectedGroup.joinCode}`;
+    try {
+      await navigator.clipboard.writeText(link);
+      toast.success('Join link copied.');
+    } catch {
+      toast.error(`Copy this join link: ${link}`);
+    }
+  };
+
+  const handleReviewJoinRequest = async (requestId, decision) => {
+    setReviewingRequestId(requestId);
+    try {
+      await api.put(`/cooperatives/${selectedGroup._id}/join-requests/${requestId}`, { decision });
+      await fetchJoinRequests(selectedGroup._id);
+      const updatedGroups = await api.get('/cooperatives');
+      setGroups(updatedGroups.data);
+      const current = updatedGroups.data.find((group) => group._id === selectedGroup._id);
+      if (current) setSelectedGroup(current);
+      toast.success(decision === 'approve' ? 'Join request approved.' : 'Join request rejected.');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not review this request.');
+    } finally {
+      setReviewingRequestId('');
     }
   };
 
@@ -190,7 +260,10 @@ const formattedBalance = currentDisplayBalance > 9999999
         {!selectedGroup ? (
           /* VIEW 1: ALL GROUPS DIRECTORY */
           <div className="space-y-4">
-            <h3 className="text-bloom-brown-dark font-bold text-sm uppercase tracking-widest ml-2 mb-4">Your Societies</h3>
+            <div className="flex justify-between items-center gap-3">
+              <h3 className="text-bloom-brown-dark font-bold text-sm uppercase tracking-widest ml-2 mb-4">Your Societies</h3>
+              <button onClick={() => navigate('/join')} className="text-xs font-bold text-bloom-brown underline pb-4">Join with code</button>
+            </div>
             {groupsError ? <div role="alert" className="bg-white p-6 rounded-3xl border border-red-200 text-center">
               <p className="font-bold text-bloom-brown-dark">Couldn’t load societies</p>
               <p className="text-sm text-bloom-brown/65 mt-2">{groupsError}</p>
@@ -236,6 +309,39 @@ const formattedBalance = currentDisplayBalance > 9999999
                 {String(selectedGroup.creator?._id || selectedGroup.creator) === String(currentUserId) && <button onClick={handleActivateGroup} disabled={isActivatingGroup} className="mt-4 w-full bg-bloom-brown text-white rounded-xl px-4 py-3 font-bold disabled:opacity-60">
                   {isActivatingGroup ? 'Activating…' : 'Activate group'}
                 </button>}
+              </section>}
+              {selectedGroup.mode === 'managed' && <section className="rounded-3xl bg-white border border-bloom-brown/10 p-5 space-y-5">
+                <div>
+                  <h3 className="font-bold text-bloom-brown-dark">Group membership</h3>
+                  <p className="text-xs text-bloom-brown/60 mt-1">Members can see names. Only the admin’s contact details are shown.</p>
+                  {selectedGroup.creator?.fullName && <p className="text-sm mt-3"><span className="font-semibold">Admin:</span> {selectedGroup.creator.fullName}{selectedGroup.creator.email ? ` · ${selectedGroup.creator.email}` : ''}</p>}
+                  <ul className="mt-3 space-y-1 text-sm text-bloom-brown-dark">
+                    {(selectedGroup.members || []).map((member, index) => <li key={member._id || member || index}>{member.fullName || 'Member'}</li>)}
+                  </ul>
+                </div>
+                <button onClick={handleShareJoinLink} disabled={!selectedGroup.joinCode} className="w-full border border-bloom-brown/20 rounded-xl px-4 py-3 font-bold text-bloom-brown disabled:opacity-50">
+                  {selectedGroup.joinCode ? 'Copy join link' : 'Join link unavailable'}
+                </button>
+                {String(selectedGroup.creator?._id || selectedGroup.creator) === String(currentUserId) && <>
+                  <form onSubmit={handleAddMember} className="border-t border-bloom-brown/10 pt-4">
+                    <label className="block text-sm font-semibold text-bloom-brown-dark">Add a Bloom member by email
+                      <input type="email" required value={memberEmail} onChange={(event) => setMemberEmail(event.target.value)} placeholder="friend@example.com" className="mt-2 w-full rounded-xl border border-bloom-brown/15 px-3 py-3 outline-none focus:ring-2 focus:ring-bloom-brown/20" disabled={isAddingMember} />
+                    </label>
+                    <button type="submit" disabled={isAddingMember} className="mt-3 w-full bg-bloom-brown text-white rounded-xl px-4 py-3 font-bold disabled:opacity-60">{isAddingMember ? 'Adding…' : 'Add member'}</button>
+                  </form>
+                  <div className="border-t border-bloom-brown/10 pt-4">
+                    <h4 className="font-semibold text-bloom-brown-dark">Join requests</h4>
+                    {joinRequestsError ? <p role="alert" className="text-sm text-red-800 mt-2">{joinRequestsError}</p> : joinRequests.length === 0 ? <p className="text-sm text-bloom-brown/60 mt-2">No pending requests.</p> : <ul className="mt-3 space-y-3">
+                      {joinRequests.map((request) => <li key={request._id} className="rounded-xl bg-bloom-cream/60 p-3 flex flex-wrap items-center justify-between gap-3">
+                        <span className="text-sm font-semibold text-bloom-brown-dark">{request.user?.fullName || 'Bloom member'}</span>
+                        <div className="flex gap-2">
+                          <button onClick={() => handleReviewJoinRequest(request._id, 'approve')} disabled={reviewingRequestId === request._id} className="rounded-lg bg-bloom-brown text-white px-3 py-2 text-xs font-bold">Approve</button>
+                          <button onClick={() => handleReviewJoinRequest(request._id, 'reject')} disabled={reviewingRequestId === request._id} className="rounded-lg border border-bloom-brown/20 text-bloom-brown px-3 py-2 text-xs font-bold">Reject</button>
+                        </div>
+                      </li>)}
+                    </ul>}
+                  </div>
+                </>}
               </section>}
               <div className="flex justify-between items-center px-2">
                 <h3 className="text-bloom-brown-dark font-bold text-sm uppercase tracking-widest">History</h3>

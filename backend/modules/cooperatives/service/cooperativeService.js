@@ -14,7 +14,10 @@ async function create(userId, groupData) {
 }
 
 async function listForUser(userId) {
-  const groups = await Cooperative.find({ members: userId }).lean();
+  const groups = await Cooperative.find({ members: userId })
+    .populate('members', 'fullName')
+    .populate('creator', 'fullName email')
+    .lean();
   return Promise.all(groups.map(async (group) => {
     const contributions = await Contribution.find({ cooperative: group._id, user: userId });
     const balance = contributions.reduce((acc, curr) => acc + curr.amount, 0);

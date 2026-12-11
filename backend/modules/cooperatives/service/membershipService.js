@@ -9,7 +9,8 @@ function isAtCapacity(group) {
 
 async function getJoinPreview(code) {
   const group = await Cooperative.findOne({ joinCode: code.trim().toUpperCase(), mode: 'managed' })
-    .select('name mode planType status startDate members ajo creator');
+    .select('name mode planType status startDate members ajo creator')
+    .populate('creator', 'fullName email');
   if (!group) return { missing: true };
   return {
     group: {
@@ -18,6 +19,7 @@ async function getJoinPreview(code) {
       planType: group.planType,
       status: group.status,
       startDate: group.startDate,
+      admin: group.creator ? { fullName: group.creator.fullName, email: group.creator.email } : null,
       memberCount: group.members.length,
       participantCount: group.ajo?.participantCount
     }
