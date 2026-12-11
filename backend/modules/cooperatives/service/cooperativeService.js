@@ -1,5 +1,6 @@
 const Cooperative = require('../model/Cooperative');
 const Contribution = require('../../contributions/model/Contribution');
+const JoinRequest = require('../model/JoinRequest');
 const crypto = require('crypto');
 
 async function create(userId, groupData) {
@@ -19,13 +20,16 @@ async function listForUser(userId) {
     .populate('creator', 'fullName email')
     .lean();
   return Promise.all(groups.map(async (group) => {
-    const contributions = await Contribution.find({
-      cooperative: group._id,
-      user: userId,
-      $or: [{ approvalStatus: 'approved' }, { approvalStatus: { $exists: false } }]
-    });
+    const [contributions, hasContributions] = await Promise.all([
+      Contribution.find({
+        cooperative: group._id,
+        user: userId,
+        $or: [{ approvalStatus: 'approved' }, { approvalStatus: { $exists: false } }]
+      }),
+      Contribution.exists({ cooperative: group._id })
+    ]);
     const balance = contributions.reduce((acc, curr) => acc + curr.amount, 0);
-    return { ...group, balance };
+    return { ...group, balance, hasContributions: Boolean(hasContributions) };
   }));
 }
 
@@ -40,4 +44,33 @@ async function activate(groupId, userId) {
   return { group };
 }
 
-module.exports = { create, listForUser, activate };
+async function deleteGroup(groupId, userId) {
+  const group = await Cooperative.findById(groupId).select('+deletionPending');
+  if (!group) return { missing: true };
+  if (group.creator.toString() !== userId) return { forbidden: true };
+  if (group.deletionPending) return { deleting: true };
+
+  const locked = await Cooperative.findOneAndUpdate(
+    { _id: groupId, creator: userId, deletionPending: { $ne: true } },
+    { $set: { deletionPending: true } },
+    { new: true }
+  );
+  if (!locked) return { deleting: true };
+
+  try {
+    if (await Contribution.exists({ cooperative: groupId })) {
+      await Cooperative.updateOne({ _id: groupId, creator: userId }, { $set: { deletionPending: false } });
+      return { hasContributions: true };
+    }
+
+    await JoinRequest.deleteMany({ cooperative: groupId });
+    const deletion = await Cooperative.deleteOne({ _id: groupId, creator: userId, deletionPending: true });
+    if (!deletion.deletedCount) return { deleting: true };
+    return { deleted: true };
+  } catch (error) {
+    await Cooperative.updateOne({ _id: groupId, creator: userId }, { $set: { deletionPending: false } });
+    throw error;
+  }
+}
+
+module.exports = { create, listForUser, activate, deleteGroup };

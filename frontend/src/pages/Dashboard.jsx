@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, ChevronRight, Calendar, Users,ListTree, ArrowLeft, User, Home, PieChart, Check, X } from 'lucide-react';
+import { Plus, ChevronRight, Calendar, Users,ListTree, ArrowLeft, User, Home, PieChart, Check, X, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Link } from 'react-router-dom';
 import api from '../api/axios';
@@ -41,6 +41,7 @@ const Dashboard = () => {
   const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [isActivatingGroup, setIsActivatingGroup] = useState(false);
+  const [isDeletingGroup, setIsDeletingGroup] = useState(false);
   const [memberEmail, setMemberEmail] = useState('');
   const [isAddingMember, setIsAddingMember] = useState(false);
   const [joinRequests, setJoinRequests] = useState([]);
@@ -194,7 +195,7 @@ const Dashboard = () => {
   };
 
   const handleNewGroupSuccess = (newGroup) => {
-    setGroups(prev => [...prev, newGroup]);
+    setGroups(prev => [...prev, { ...newGroup, hasContributions: false }]);
   };
 
   const handleActivateGroup = async () => {
@@ -212,9 +213,31 @@ const Dashboard = () => {
     }
   };
 
+  const handleDeleteGroup = async () => {
+    if (!selectedGroup || isDeletingGroup || selectedGroup.hasContributions !== false) return;
+    const confirmed = window.confirm(`Delete “${selectedGroup.name}” for all members? This cannot be undone.`);
+    if (!confirmed) return;
+    setIsDeletingGroup(true);
+    try {
+      await api.delete(`/cooperatives/${selectedGroup._id}`);
+      setGroups((previous) => previous.filter((group) => group._id !== selectedGroup._id));
+      setSelectedGroup(null);
+      setContributions([]);
+      setJoinRequests([]);
+      setContributionReviews([]);
+      toast.success('Group deleted for all members.');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not delete this group.');
+      if (err.response?.status === 409) fetchGroups();
+    } finally {
+      setIsDeletingGroup(false);
+    }
+  };
+
   const handlePaymentSuccess = (newPayment) => {
     // Update the local contributions list
     setContributions(prev => [newPayment, ...prev]);
+    setGroups((previous) => previous.map((group) => group._id === selectedGroup._id ? { ...group, hasContributions: true } : group));
 
     if (newPayment.approvalStatus === 'pending') {
       fetchContributionReviews(selectedGroup._id);
@@ -231,7 +254,8 @@ const Dashboard = () => {
     // Also update the selectedGroup state itself so the Header reflects the change
     setSelectedGroup(prev => ({
       ...prev,
-      balance: (prev.balance || 0) + newPayment.amount
+      balance: (prev.balance || 0) + newPayment.amount,
+      hasContributions: true
     }));
   };
 
@@ -240,6 +264,7 @@ const Dashboard = () => {
     selectedGroup?.ajo?.adminParticipates === false &&
     String(selectedGroup.creator?._id || selectedGroup.creator) === String(currentUserId);
   const paymentDisabled = Boolean(selectedGroup?.status === 'pending' || adminExcludedFromRotation);
+  const isSelectedGroupAdmin = String(selectedGroup?.creator?._id || selectedGroup?.creator) === String(currentUserId);
 
   if (loading) return <div role="status" className="h-screen flex items-center justify-center bg-bloom-cream text-bloom-brown font-bold">Loading your societies…</div>;
 
@@ -359,6 +384,13 @@ const formattedBalance = currentDisplayBalance > 9999999
                 {String(selectedGroup.creator?._id || selectedGroup.creator) === String(currentUserId) && <button onClick={handleActivateGroup} disabled={isActivatingGroup} className="mt-4 w-full bg-bloom-brown text-white rounded-xl px-4 py-3 font-bold disabled:opacity-60">
                   {isActivatingGroup ? 'Activating…' : 'Activate group'}
                 </button>}
+              </section>}
+              {isSelectedGroupAdmin && <section className="rounded-3xl bg-white border border-bloom-brown/10 p-5">
+                <h3 className="font-bold text-bloom-brown-dark">Delete group</h3>
+                {selectedGroup.hasContributions === true ? <p className="text-sm text-bloom-brown/65 mt-2">This group has contribution records, so it can no longer be deleted.</p> : selectedGroup.hasContributions === false ? <>
+                  <p className="text-sm text-bloom-brown/65 mt-2">Deleting removes this group and its pending join requests for all members. Groups with contribution records cannot be deleted.</p>
+                  <button onClick={handleDeleteGroup} disabled={isDeletingGroup} className="mt-4 w-full flex items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 font-bold text-red-800 disabled:opacity-60"><Trash2 size={17}/>{isDeletingGroup ? 'Deleting…' : 'Delete group for all members'}</button>
+                </> : <p role="status" className="text-sm text-bloom-brown/65 mt-2">Checking group history before enabling deletion…</p>}
               </section>}
               {selectedGroup.mode === 'managed' && <section className="rounded-3xl bg-white border border-bloom-brown/10 p-5 space-y-5">
                 <div>

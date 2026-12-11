@@ -9,6 +9,7 @@ async function create(req, res) {
   try {
     const result = await service.create(req.user.userId, { amount, date, description, cooperativeId });
     if (result.forbidden) return res.status(403).json({ message: 'You must belong to this society to add a contribution' });
+    if (result.deleting) return res.status(409).json({ message: 'This group is being deleted and cannot accept contributions' });
     if (result.notParticipant) return res.status(403).json({ message: 'The admin is not participating in this Ajo rotation' });
     if (result.pending) return res.status(409).json({ message: 'This group is pending activation and cannot accept contributions yet' });
     res.json(result.contribution);

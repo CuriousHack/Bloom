@@ -28,6 +28,7 @@ const CooperativeSchema = new mongoose.Schema({
   mode: { type: String, enum: ['personal', 'managed'], default: 'personal' },
   planType: { type: String, enum: ['flexible', 'ajo'], default: 'flexible' },
   status: { type: String, enum: ['pending', 'active'], default: 'active' },
+  deletionPending: { type: Boolean, default: false, select: false },
   startDate: { type: Date, default: Date.now },
   joinCode: { type: String, unique: true, sparse: true, uppercase: true, trim: true },
   ajo: { type: AjoPlanSchema, default: undefined }

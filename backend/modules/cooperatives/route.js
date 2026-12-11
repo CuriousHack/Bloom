@@ -7,6 +7,7 @@ const router = express.Router();
 router.post('/', auth, controller.create);
 router.get('/', auth, controller.list);
 router.put('/:id/activate', auth, controller.activate);
+router.delete('/:id', auth, controller.deleteGroup);
 router.get('/join/:code', auth, membershipController.preview);
 router.post('/join/:code', auth, membershipController.requestJoin);
 router.post('/:id/members', auth, membershipController.addMember);

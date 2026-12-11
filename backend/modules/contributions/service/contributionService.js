@@ -8,8 +8,9 @@ function getCreationTime(contribution) {
 }
 
 async function create(userId, { amount, date, description, cooperativeId }) {
-  const cooperative = await Cooperative.findOne({ _id: cooperativeId, members: userId }).select('_id status mode creator planType ajo');
+  const cooperative = await Cooperative.findOne({ _id: cooperativeId, members: userId }).select('_id status mode creator planType ajo +deletionPending');
   if (!cooperative) return { forbidden: true };
+  if (cooperative.deletionPending) return { deleting: true };
   if (cooperative.status === 'pending') return { pending: true };
   if (cooperative.mode === 'managed' && cooperative.planType === 'ajo' &&
     cooperative.creator?.toString() === userId && cooperative.ajo?.adminParticipates === false) {
@@ -26,7 +27,13 @@ async function create(userId, { amount, date, description, cooperativeId }) {
     approvalStatus: cooperative.mode === 'managed' ? 'pending' : 'approved',
     ...(cooperative.mode === 'managed' ? { submittedAt: new Date() } : {})
   });
-  return { contribution: await contribution.save() };
+  const savedContribution = await contribution.save();
+  const writableGroup = await Cooperative.exists({ _id: cooperativeId, deletionPending: { $ne: true } });
+  if (!writableGroup) {
+    await Contribution.deleteOne({ _id: savedContribution._id });
+    return { deleting: true };
+  }
+  return { contribution: savedContribution };
 }
 
 async function listForCooperative(cooperativeId, userId) {
