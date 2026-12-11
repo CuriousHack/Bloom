@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 
@@ -13,8 +13,15 @@ import Stats from './pages/Stats';
 // Components
 import UpdatePrompt from './components/UpdatePrompt';
 import ProtectedRoute from './components/ProtectedRoute';
+import api from './api/axios';
 
 function App() {
+  useEffect(() => {
+    api.get('/health').catch(() => {
+      // The API may still be waking up; the first user action can retry it.
+    });
+  }, []);
+
   return (
     <Router>
       {/* GLOBAL UI ELEMENTS */}

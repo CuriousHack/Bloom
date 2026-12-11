@@ -1,7 +1,6 @@
 const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
-const path = require('path');
 require('dotenv').config();
 const authRoutes = require('./modules/auth/route');
 
@@ -27,17 +26,37 @@ app.use(cors({
 }));
 app.use(express.json());
 
-// Database Connection
-mongoose.connect(process.env.MONGO_URI)
-  .then(() => console.log("✅ MongoDB Connected"))
-  .catch(err => console.log("❌ Connection Error:", err));
-
 app.use('/api/auth', authRoutes);
 app.use('/api/cooperatives', require('./modules/cooperatives/route'));
 app.use('/api/contributions', require('./modules/contributions/route'));
 
-// Add a simple health check instead (Optional but helpful for Render)
-app.get('/api/health', (req, res) => res.json({ status: 'Bloom API is live' }));
+function healthCheck(req, res) {
+  if (mongoose.connection.readyState !== 1) {
+    return res.status(503).json({ status: 'Bloom API is unavailable', database: 'disconnected' });
+  }
+  res.json({ status: 'Bloom API is live' });
+}
+
+app.get('/api/health', healthCheck);
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => console.log(`🚀 Server running on port ${PORT}`));
+
+async function startServer() {
+  if (!process.env.MONGO_URI) {
+    throw new Error('MONGO_URI is required to start the API');
+  }
+
+  await mongoose.connect(process.env.MONGO_URI);
+  console.log('✅ MongoDB Connected');
+
+  return app.listen(PORT, () => console.log(`🚀 Server running on port ${PORT}`));
+}
+
+if (require.main === module) {
+  startServer().catch((err) => {
+    console.error('❌ Unable to start API:', err.message);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { app, startServer, healthCheck };
