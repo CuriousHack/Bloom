@@ -93,7 +93,7 @@ const Dashboard = () => {
       fetchJoinRequests(selectedGroup._id);
       fetchContributionReviews(selectedGroup._id);
     }
-  }, [selectedGroup?._id, selectedGroup?.mode, currentUserId]);
+  }, [selectedGroup?._id, selectedGroup?.mode, selectedGroup?.creator, currentUserId]);
 
   useEffect(() => {
     setAjoRounds(null);
@@ -107,7 +107,7 @@ const Dashboard = () => {
 
   useEffect(() => {
     setPersonalRoundSelection(selectedGroup?.mode === 'personal' && selectedGroup?.ajo?.personalRound ? String(selectedGroup.ajo.personalRound) : '');
-  }, [selectedGroup?._id, selectedGroup?.ajo?.personalRound]);
+  }, [selectedGroup?._id, selectedGroup?.mode, selectedGroup?.ajo?.personalRound]);
 
   useEffect(() => {
     if (ajoRounds?.personalRound) setPersonalRoundSelection(String(ajoRounds.personalRound));
@@ -119,7 +119,7 @@ const Dashboard = () => {
     try {
       const res = await api.get('/cooperatives');
       setGroups(res.data);
-    } catch (err) {
+    } catch {
       setGroupsError('We couldn’t load your societies. Check your connection and try again.');
     } finally {
       setLoading(false);
@@ -202,7 +202,7 @@ const Dashboard = () => {
     try {
       const res = await api.get(`/contributions/${groupId}`);
       setContributions(res.data);
-    } catch (err) {
+    } catch {
       setContributionsError('We couldn’t load this society’s payment history. Try again.');
     } finally {
       setContributionsLoading(false);

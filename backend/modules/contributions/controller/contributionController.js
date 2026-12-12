@@ -47,7 +47,8 @@ async function update(req, res) {
     const result = await service.update(req.params.id, req.user.userId, req.body);
     if (result.missing) return res.status(404).json({ message: 'Payment not found' });
     if (result.unauthorized) return res.status(401).json({ message: 'Unauthorized' });
-    if (result.locked) return res.status(423).json({ message: `Payments can only be edited within ${result.editWindowHours} hour${result.editWindowHours === 1 ? '' : 's'} of creation`, lockExpiresAt: result.lockExpiresAt });
+    if (result.fixedAmount) return res.status(400).json({ message: 'Ajo contributions must match the fixed amount for each round' });
+    if (result.locked) return res.status(423).json({ message: `Payments can only be edited within ${result.editWindowHours} hour${result.editWindowHours === 1 ? '' : 's'} of ${result.editWindowAnchor || 'creation'}`, lockExpiresAt: result.lockExpiresAt });
     if (result.updatePending) return res.status(409).json({ message: 'An update is already waiting for admin approval' });
     res.json(result.contribution);
   } catch (err) { console.error(err); res.status(500).send('Server Error'); }

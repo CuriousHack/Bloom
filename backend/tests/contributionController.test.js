@@ -232,3 +232,89 @@ test('admin approval applies a pending managed update and writes its audit entry
     Cooperative.findById = originalCooperativeFindById;
   }
 });
+
+test('a rejected managed contribution can be resubmitted for review within an hour of the admin decision', async () => {
+  const originalFindById = Contribution.findById;
+  const originalCooperativeFindById = Cooperative.findById;
+  const payment = {
+    _id: { getTimestamp: () => new Date(Date.now() - 4 * 60 * 60 * 1000) },
+    user: { toString: () => 'member-id' },
+    cooperative: 'group-id',
+    approvalStatus: 'rejected',
+    amount: 100,
+    description: 'Paid outside Bloom',
+    date: new Date(),
+    submittedAt: new Date(Date.now() - 3 * 60 * 60 * 1000),
+    reviewedAt: new Date(Date.now() - 20 * 60 * 1000),
+    reviewedBy: 'admin-id',
+    changeHistory: [],
+    save: async function() { this.saved = true; },
+    populate: async function() { return this; }
+  };
+  Contribution.findById = async () => payment;
+  Cooperative.findById = () => ({ select: async () => ({ mode: 'managed' }) });
+  try {
+    const result = await service.update('payment-id', 'member-id', {
+      amount: 100, description: 'Paid outside Bloom', date: payment.date.toISOString()
+    });
+    assert.equal(result.resubmitted, true);
+    assert.equal(payment.approvalStatus, 'pending');
+    assert.ok(payment.submittedAt instanceof Date);
+    assert.equal(payment.reviewedAt, undefined);
+    assert.equal(payment.reviewedBy, undefined);
+    assert.equal(payment.changeHistory[0].status, 'pending');
+    assert.equal(payment.changeHistory[0].reviewedAt, undefined);
+  } finally {
+    Contribution.findById = originalFindById;
+    Cooperative.findById = originalCooperativeFindById;
+  }
+});
+
+test('rejected managed contribution correction window expires one hour after the latest admin decision', async () => {
+  const originalFindById = Contribution.findById;
+  const originalCooperativeFindById = Cooperative.findById;
+  Contribution.findById = async () => ({
+    _id: { getTimestamp: () => new Date(Date.now() - 10 * 24 * 60 * 60 * 1000) },
+    user: { toString: () => 'member-id' },
+    approvalStatus: 'rejected',
+    submittedAt: new Date(Date.now() - 5 * 60 * 60 * 1000),
+    reviewedAt: new Date(Date.now() - 61 * 60 * 1000)
+  });
+  Cooperative.findById = () => ({ select: async () => ({ mode: 'managed' }) });
+  try {
+    const result = await service.update('payment-id', 'member-id', { description: 'Correction' });
+    assert.equal(result.locked, true);
+    assert.equal(result.editWindowHours, 1);
+    assert.equal(result.editWindowAnchor, 'latest admin decision');
+  } finally {
+    Contribution.findById = originalFindById;
+    Cooperative.findById = originalCooperativeFindById;
+  }
+});
+
+test('admin approval resolves all pending resubmission audit entries', async () => {
+  const originalContributionFindById = Contribution.findById;
+  const originalCooperativeFindById = Cooperative.findById;
+  const payment = {
+    cooperative: 'group-id',
+    approvalStatus: 'pending',
+    submittedAt: new Date(),
+    changeHistory: [
+      { changedAt: new Date(), changes: {}, status: 'pending' },
+      { changedAt: new Date(), changes: { description: { from: 'Old', to: 'Corrected' } }, status: 'pending' }
+    ],
+    save: async function() { this.saved = true; },
+    populate: async function() { return this; }
+  };
+  Contribution.findById = async () => payment;
+  Cooperative.findById = async () => ({ creator: { toString: () => 'admin-id' }, mode: 'managed' });
+  try {
+    await service.review('payment-id', 'admin-id', 'approve');
+    assert.equal(payment.approvalStatus, 'approved');
+    assert.ok(payment.changeHistory.every((entry) => entry.status === 'approved'));
+    assert.ok(payment.changeHistory.every((entry) => entry.reviewedBy === 'admin-id'));
+  } finally {
+    Contribution.findById = originalContributionFindById;
+    Cooperative.findById = originalCooperativeFindById;
+  }
+});

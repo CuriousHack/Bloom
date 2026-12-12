@@ -16,12 +16,11 @@ const Stats = () => {
   const [failed, setFailed] = useState(false);
 
   const fetchStats = useCallback(() => {
-    setLoading(true);
-    setFailed(false);
     return Promise.all([api.get('/cooperatives'), api.get('/contributions')])
       .then(([groupRes, paymentRes]) => {
         setGroups(groupRes.data);
         setPayments(paymentRes.data);
+        setFailed(false);
       })
       .catch((err) => {
         console.error('Stats fetch failed', err);
@@ -31,6 +30,12 @@ const Stats = () => {
   }, []);
 
   useEffect(() => { fetchStats(); }, [fetchStats]);
+
+  const retryStats = () => {
+    setLoading(true);
+    setFailed(false);
+    fetchStats();
+  };
 
   const totalSavings = groups.reduce((sum, group) => sum + (group.balance || 0), 0);
   const segments = groups.map((group, index) => ({
@@ -81,7 +86,7 @@ const Stats = () => {
         {failed && <div role="alert" className="bg-red-50 border border-red-200 text-red-900 p-5 rounded-2xl text-sm">
           <p className="font-bold">Insights unavailable</p>
           <p className="mt-1">We couldn’t load your savings data. Check your connection and try again.</p>
-          <button onClick={fetchStats} className="mt-3 px-4 py-2 bg-bloom-brown text-white rounded-xl font-bold">Retry</button>
+          <button onClick={retryStats} className="mt-3 px-4 py-2 bg-bloom-brown text-white rounded-xl font-bold">Retry</button>
         </div>}
         <div className="grid grid-cols-2 gap-3">
           <InsightCard icon={<TrendingUp className="text-green-700" size={20} />} label="This month" value={money(currentMonthTotal)} sub="Contributions recorded" />

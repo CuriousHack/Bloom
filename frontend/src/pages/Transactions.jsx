@@ -29,7 +29,7 @@ const Transactions = () => {
       const endpoint = groupId === 'all' ? '/contributions' : `/contributions/${groupId}`;
       const res = await api.get(endpoint);
       setAllPayments(res.data);
-    } catch (err) {
+    } catch {
       setLoadError('We couldn’t load your payments. Check your connection and try again.');
     } finally {
       setLoading(false);

@@ -7,7 +7,7 @@ const UpdatePrompt = () => {
     needRefresh: [needRefresh, setNeedRefresh],
     updateServiceWorker,
   } = useRegisterSW({
-    onRegistered(r) {
+    onRegistered() {
       console.log('Bloom PWA Active');
     },
   });

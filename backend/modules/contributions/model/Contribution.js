@@ -23,7 +23,7 @@ const ContributionSchema = new mongoose.Schema({
     _id: false,
     changedAt: { type: Date, required: true },
     changes: { type: mongoose.Schema.Types.Mixed, required: true },
-    status: { type: String, enum: ['approved', 'rejected'] },
+    status: { type: String, enum: ['pending', 'approved', 'rejected'] },
     reviewedAt: Date,
     reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
   }]

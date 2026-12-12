@@ -52,23 +52,33 @@ async function create(userId, { amount, date, description, cooperativeId, roundN
 
 async function listForCooperative(cooperativeId, userId) {
   return Contribution.find({ cooperative: cooperativeId, user: userId })
-    .populate('cooperative', 'name mode')
+    .populate('cooperative', 'name mode planType ajo')
     .sort({ date: -1 });
 }
 
 async function listForUser(userId) {
-  return Contribution.find({ user: userId }).populate('cooperative', 'name mode').sort({ date: -1 });
+  return Contribution.find({ user: userId }).populate('cooperative', 'name mode planType ajo').sort({ date: -1 });
 }
 
 async function update(id, userId, { amount, description, date }) {
   const contribution = await Contribution.findById(id);
   if (!contribution) return { missing: true };
   if (contribution.user.toString() !== userId) return { unauthorized: true };
-  const cooperative = await Cooperative.findById(contribution.cooperative).select('mode');
+  const cooperative = await Cooperative.findById(contribution.cooperative).select('mode planType ajo');
   const editWindow = cooperative?.mode === 'managed' ? MANAGED_EDIT_WINDOW_MS : PERSONAL_EDIT_WINDOW_MS;
   const createdAt = getCreationTime(contribution);
-  const lockExpiresAt = new Date(createdAt.getTime() + editWindow);
-  if (Date.now() >= lockExpiresAt.getTime()) return { locked: true, lockExpiresAt, editWindowHours: editWindow / (60 * 60 * 1000) };
+  const editWindowStart = cooperative?.mode === 'managed'
+    ? (contribution.approvalStatus === 'rejected' ? contribution.reviewedAt || contribution.submittedAt || createdAt : contribution.submittedAt || createdAt)
+    : createdAt;
+  const lockExpiresAt = new Date(editWindowStart.getTime() + editWindow);
+  if (Date.now() >= lockExpiresAt.getTime()) return {
+    locked: true,
+    lockExpiresAt,
+    editWindowHours: editWindow / (60 * 60 * 1000),
+    editWindowAnchor: cooperative?.mode === 'managed'
+      ? contribution.approvalStatus === 'rejected' ? 'latest admin decision' : 'latest submission'
+      : 'creation'
+  };
 
   const changes = {};
   if (amount !== undefined && Number(amount) !== contribution.amount) {
@@ -80,23 +90,41 @@ async function update(id, userId, { amount, description, date }) {
   if (date !== undefined && new Date(date).getTime() !== new Date(contribution.date).getTime()) {
     changes.date = { from: contribution.date, to: new Date(date) };
   }
+  if (cooperative?.planType === 'ajo' && amount !== undefined &&
+    Math.round(Number(amount) * 100) !== Math.round(Number(contribution.amount) * 100) &&
+    Math.round(Number(amount) * 100) !== Math.round(Number(cooperative.ajo?.contributionAmount) * 100)) {
+    return { fixedAmount: true };
+  }
+  const changedAt = new Date();
+  if (cooperative?.mode === 'managed' && contribution.approvalStatus === 'rejected') {
+    for (const [field, values] of Object.entries(changes)) contribution[field] = values.to;
+    contribution.approvalStatus = 'pending';
+    contribution.submittedAt = changedAt;
+    contribution.reviewedAt = undefined;
+    contribution.reviewedBy = undefined;
+    contribution.pendingUpdate = undefined;
+    contribution.changeHistory.push({ changedAt, changes, status: 'pending' });
+    await contribution.save();
+    await contribution.populate('cooperative', 'name mode planType ajo');
+    return { contribution, resubmitted: true };
+  }
   if (Object.keys(changes).length === 0) {
-    await contribution.populate('cooperative', 'name mode');
+    await contribution.populate('cooperative', 'name mode planType ajo');
     return { contribution, unchanged: true };
   }
 
-  const changedAt = new Date();
   if (cooperative?.mode === 'managed') {
     if (contribution.approvalStatus === 'pending') {
       for (const [field, values] of Object.entries(changes)) contribution[field] = values.to;
+      contribution.changeHistory.push({ changedAt, changes, status: 'pending' });
       await contribution.save();
-      await contribution.populate('cooperative', 'name mode');
+      await contribution.populate('cooperative', 'name mode planType ajo');
       return { contribution, draftUpdated: true };
     }
     if (contribution.pendingUpdate?.changes) return { updatePending: true, contribution };
     contribution.pendingUpdate = { requestedAt: changedAt, changes };
     await contribution.save();
-    await contribution.populate('cooperative', 'name mode');
+      await contribution.populate('cooperative', 'name mode planType ajo');
     return { contribution, updatePending: true };
   }
 
@@ -104,7 +132,7 @@ async function update(id, userId, { amount, description, date }) {
   for (const [field, values] of Object.entries(changes)) contribution[field] = values.to;
   contribution.changeHistory.push({ changedAt, changes, status: 'approved', reviewedAt: changedAt, reviewedBy: userId });
   await contribution.save();
-  await contribution.populate('cooperative', 'name mode');
+    await contribution.populate('cooperative', 'name mode planType ajo');
   return { contribution };
 }
 
@@ -133,6 +161,22 @@ async function review(id, adminId, decision) {
     contribution.approvalStatus = decision === 'approve' ? 'approved' : 'rejected';
     contribution.reviewedAt = reviewedAt;
     contribution.reviewedBy = adminId;
+    const pendingHistoryEntries = (contribution.changeHistory || []).filter((entry) => entry.status === 'pending');
+    if (pendingHistoryEntries.length) {
+      for (const entry of pendingHistoryEntries) {
+        entry.status = decision === 'approve' ? 'approved' : 'rejected';
+        entry.reviewedAt = reviewedAt;
+        entry.reviewedBy = adminId;
+      }
+    } else {
+      contribution.changeHistory.push({
+        changedAt: contribution.submittedAt || reviewedAt,
+        changes: {},
+        status: decision === 'approve' ? 'approved' : 'rejected',
+        reviewedAt,
+        reviewedBy: adminId
+      });
+    }
     await contribution.save();
   } else if (contribution.pendingUpdate?.changes) {
     const pendingUpdate = contribution.pendingUpdate;
@@ -141,6 +185,11 @@ async function review(id, adminId, decision) {
         contribution[field] = values.to;
       }
       contribution.lastUpdatedAt = reviewedAt;
+      if (contribution.approvalStatus === 'rejected') {
+        contribution.approvalStatus = 'approved';
+        contribution.reviewedAt = reviewedAt;
+        contribution.reviewedBy = adminId;
+      }
     }
     contribution.changeHistory.push({
       changedAt: pendingUpdate.requestedAt,

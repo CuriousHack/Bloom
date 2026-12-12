@@ -35,8 +35,12 @@ const EditTransactionModal = ({ isOpen, onClose, transaction, onUpdateSuccess })
 
   const createdAt = getCreatedAt(transaction);
   const isManaged = transaction?.cooperative?.mode === 'managed';
+  const isAjo = transaction?.cooperative?.planType === 'ajo';
   const editWindowHours = isManaged ? 1 : 12;
-  const lockExpiresAt = createdAt ? new Date(createdAt.getTime() + (isManaged ? MANAGED_EDIT_WINDOW_MS : PERSONAL_EDIT_WINDOW_MS)) : null;
+  const editWindowStart = isManaged
+    ? new Date(transaction?.approvalStatus === 'rejected' ? transaction?.reviewedAt || transaction?.submittedAt || createdAt : transaction?.submittedAt || createdAt)
+    : createdAt;
+  const lockExpiresAt = editWindowStart ? new Date(editWindowStart.getTime() + (isManaged ? MANAGED_EDIT_WINDOW_MS : PERSONAL_EDIT_WINDOW_MS)) : null;
   const isEditable = Boolean(lockExpiresAt && Date.now() < lockExpiresAt.getTime());
   const latestChange = transaction?.changeHistory?.at(-1);
 
@@ -47,7 +51,7 @@ const EditTransactionModal = ({ isOpen, onClose, transaction, onUpdateSuccess })
       const res = await api.put(`/contributions/${transaction._id}`, { amount, description, date });
       onUpdateSuccess(res.data);
       onClose();
-      toast.success(res.data.updatePending || res.data.pendingUpdate?.changes ? 'Edit submitted for admin approval.' : 'Payment updated');
+      toast.success(transaction.approvalStatus === 'rejected' ? 'Contribution resubmitted for admin approval.' : (res.data.updatePending || res.data.pendingUpdate?.changes) ? 'Edit submitted for admin approval.' : 'Payment updated');
     } catch (err) {
       toast.error(err.response?.data?.message || 'Update failed');
     } finally {
@@ -66,25 +70,26 @@ const EditTransactionModal = ({ isOpen, onClose, transaction, onUpdateSuccess })
         <p className="text-xs text-bloom-brown/65 mt-2">Created {formatDateTime(createdAt)}</p>
 
         {transaction.approvalStatus === 'pending' && <div className="mt-4 rounded-2xl bg-amber-50 p-4 text-sm text-bloom-brown-dark">This contribution is waiting for admin approval.</div>}
-        {transaction.approvalStatus === 'rejected' && <div className="mt-4 rounded-2xl bg-red-50 p-4 text-sm text-red-900">This contribution was rejected by the group admin.</div>}
+        {transaction.approvalStatus === 'rejected' && <div className="mt-4 rounded-2xl bg-red-50 p-4 text-sm text-red-900">This contribution was rejected. Correct its details or save again to resubmit it for admin approval within the edit window.</div>}
         {transaction.pendingUpdate?.changes && <div className="mt-4 rounded-2xl bg-amber-50 p-4 text-sm text-bloom-brown-dark">Your latest edit is waiting for admin approval. The saved values remain unchanged until it is approved.</div>}
 
         {!isEditable && <div className="mt-4 flex gap-3 rounded-2xl bg-bloom-sand/40 p-4 text-sm text-bloom-brown-dark">
           <Lock size={18} className="shrink-0 mt-0.5" />
-          <p>This payment is locked. Changes are allowed only within {editWindowHours} hour{editWindowHours === 1 ? '' : 's'} of creation.</p>
+          <p>This payment is locked. Changes are allowed only within {editWindowHours} hour{editWindowHours === 1 ? '' : 's'} of {isManaged ? transaction.approvalStatus === 'rejected' ? 'the latest admin decision' : 'the latest submission' : 'creation'}.</p>
         </div>}
 
         {isEditable ? <form onSubmit={handleUpdate} className="mt-5 space-y-4">
           <label className="block text-sm font-semibold text-bloom-brown-dark">Amount
-            <input type="number" min="0.01" step="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} className="mt-2 w-full bg-bloom-cream/50 p-4 rounded-2xl font-bold text-xl outline-none focus:ring-2 focus:ring-bloom-brown/30" disabled={isSaving} />
+            <input type="number" min="0.01" step="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} className="mt-2 w-full bg-bloom-cream/50 p-4 rounded-2xl font-bold text-xl outline-none focus:ring-2 focus:ring-bloom-brown/30 read-only:opacity-70" readOnly={isAjo} disabled={isSaving} />
           </label>
+          {isAjo && <p className="-mt-3 text-xs text-bloom-brown/60">Ajo contributions use the fixed amount set for each round.</p>}
           <label className="block text-sm font-semibold text-bloom-brown-dark">Description
             <input type="text" value={description} onChange={(e) => setDescription(e.target.value)} className="mt-2 w-full bg-bloom-cream/30 p-4 rounded-2xl outline-none focus:ring-2 focus:ring-bloom-brown/30" disabled={isSaving} />
           </label>
           <label className="block text-sm font-semibold text-bloom-brown-dark">Payment date
             <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} className="mt-2 w-full bg-bloom-cream/30 p-4 rounded-2xl outline-none focus:ring-2 focus:ring-bloom-brown/30" disabled={isSaving} />
           </label>
-          <button type="submit" disabled={isSaving} className="w-full bg-bloom-brown text-white py-4 rounded-2xl font-bold shadow-xl disabled:opacity-60">{isSaving ? 'Saving…' : 'Save changes'}</button>
+          <button type="submit" disabled={isSaving} className="w-full bg-bloom-brown text-white py-4 rounded-2xl font-bold shadow-xl disabled:opacity-60">{isSaving ? 'Saving…' : transaction.approvalStatus === 'rejected' ? 'Resubmit for approval' : 'Save changes'}</button>
         </form> : <div className="mt-5 space-y-3 text-sm">
           <p><span className="font-semibold">Amount:</span> ₦{Number(transaction.amount).toLocaleString()}</p>
           <p><span className="font-semibold">Description:</span> {transaction.description || 'Contribution'}</p>
@@ -95,7 +100,7 @@ const EditTransactionModal = ({ isOpen, onClose, transaction, onUpdateSuccess })
           <h4 id="change-history-title" className="font-bold text-bloom-brown-dark">Change history</h4>
           {latestChange ? <ol className="mt-3 space-y-4">{[...transaction.changeHistory].reverse().map((entry, index) => (
             <li key={`${entry.changedAt}-${index}`} className="rounded-2xl bg-bloom-cream/50 p-4">
-              <p className="text-xs font-semibold text-bloom-brown/70">Changed {formatDateTime(entry.changedAt)}</p>
+              <p className="text-xs font-semibold text-bloom-brown/70">{Object.keys(entry.changes || {}).length ? 'Changed' : entry.status === 'pending' ? 'Resubmitted' : entry.status ? 'Review recorded' : 'Updated'} {formatDateTime(entry.changedAt)}{entry.status ? ` · ${entry.status === 'pending' ? 'awaiting review' : entry.status}` : ''}{entry.reviewedAt ? ` · reviewed ${formatDateTime(entry.reviewedAt)}` : ''}</p>
               <ul className="mt-2 space-y-1 text-sm">{Object.entries(entry.changes || {}).map(([field, values]) => <li key={field}>
                 <span className="font-semibold">{formatField(field)}:</span> {formatValue(field, values.from)} → {formatValue(field, values.to)}
               </li>)}</ul>

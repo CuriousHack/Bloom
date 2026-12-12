@@ -17,7 +17,7 @@ const AddPaymentModal = ({ isOpen, onClose, selectedGroup, onPaymentSuccess, exi
     setRoundNumber('');
     setDate(new Date().toISOString().split('T')[0]);
     setDescription('');
-  }, [isOpen, selectedGroup?._id]);
+  }, [isOpen, selectedGroup?._id, isAjo, selectedGroup?.ajo?.contributionAmount]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
