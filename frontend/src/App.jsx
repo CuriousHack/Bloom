@@ -7,6 +7,7 @@ import toast from 'react-hot-toast';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
+import GroupCategory from './pages/GroupCategory';
 import Profile from './pages/Profile';
 import Transactions from './pages/Transactions';
 import Stats from './pages/Stats';
@@ -59,6 +60,7 @@ function App() {
 
           {/* Protected Private Routes */}
           <Route path="/dashboard" element={ <ProtectedRoute><Dashboard /></ProtectedRoute>}/>
+          <Route path="/groups/:category" element={<ProtectedRoute><GroupCategory /></ProtectedRoute>} />
           
           <Route 
             path="/profile" 

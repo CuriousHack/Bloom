@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, ChevronRight, Calendar, Users,ListTree, ArrowLeft, User, Home, PieChart, Check, X, Trash2, ArrowUp, ArrowDown, Save } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Plus, ChevronRight, Calendar, Users, ListTree, ArrowLeft, User, Home, PieChart, Check, X, Trash2, ArrowUp, ArrowDown, Save, RefreshCw, Layers3 } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Link } from 'react-router-dom';
 import api from '../api/axios';
 import toast from 'react-hot-toast';
 import CreateGroupModal from '../components/CreateGroupModal';
 import AddPaymentModal from '../components/AddPaymentModal';
+import './Dashboard.css';
 
 
 const formatCompactNumber = (number) => {
@@ -22,13 +23,6 @@ const formatCompactNumber = (number) => {
   return `₦${formatter.format(number).replace('T', 'K')}`; 
 };
 
-const getParticipantCount = (group) => {
-  const members = group.members || [];
-  const adminIsMember = members.some((member) => String(member._id || member) === String(group.creator?._id || group.creator));
-  const excludeAdmin = group.mode === 'managed' && group.planType === 'ajo' && group.ajo?.adminParticipates === false && adminIsMember;
-  return members.length - (excludeAdmin ? 1 : 0);
-};
-
 const localDateInputValue = (date = new Date()) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
 const Dashboard = () => {
@@ -40,6 +34,7 @@ const Dashboard = () => {
   const [contributionsLoading, setContributionsLoading] = useState(false);
   const [contributionsError, setContributionsError] = useState('');
   const navigate = useNavigate();
+  const location = useLocation();
   const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [isActivatingGroup, setIsActivatingGroup] = useState(false);
@@ -75,6 +70,17 @@ const Dashboard = () => {
   useEffect(() => {
     fetchGroups();
   }, []);
+
+  useEffect(() => {
+    const requestedGroup = location.state?.selectedGroupId;
+    if (requestedGroup && groups.length) {
+      const group = groups.find((item) => String(item._id) === String(requestedGroup));
+      if (group) {
+        setSelectedGroup(group);
+        navigate('/dashboard', { replace: true, state: null });
+      }
+    }
+  }, [groups, location.state, navigate]);
 
   // Fetch contributions whenever a specific group is selected
   useEffect(() => {
@@ -361,13 +367,14 @@ const Dashboard = () => {
   };
 
   const totalGlobalBalance = groups.reduce((acc, curr) => acc + (curr.balance || 0), 0);
+  const activeGroupCount = groups.filter((group) => group.status !== 'pending').length;
   const adminExcludedFromRotation = selectedGroup?.mode === 'managed' && selectedGroup?.planType === 'ajo' &&
     selectedGroup?.ajo?.adminParticipates === false &&
     String(selectedGroup.creator?._id || selectedGroup.creator) === String(currentUserId);
   const paymentDisabled = Boolean(selectedGroup?.status === 'pending' || adminExcludedFromRotation);
   const isSelectedGroupAdmin = String(selectedGroup?.creator?._id || selectedGroup?.creator) === String(currentUserId);
 
-  if (loading) return <div role="status" className="h-screen flex items-center justify-center bg-bloom-cream text-bloom-brown font-bold">Loading your societies…</div>;
+  if (loading) return <div role="status" className="dashboard-loading h-screen flex items-center justify-center bg-bloom-cream text-bloom-brown font-bold">Loading your groups…</div>;
 
 
   const groupByMonth = (data) => {
@@ -416,85 +423,71 @@ const formattedBalance = currentDisplayBalance > 9999999
   const remainingPostCollectionRounds = Math.max(0, postCollectionRounds.length - completedPostCollectionRounds);
   const outstandingPostCollectionAmount = remainingPostCollectionRounds * Number(selectedGroup?.ajo?.contributionAmount || 0);
   return (
-    <div className="min-h-screen bg-bloom-cream pb-32">
-      {/* --- ADAPTIVE HEADER --- */}
-      <header className="bg-bloom-brown pt-[calc(env(safe-area-inset-top)+2rem)] pb-12 px-8 rounded-b-[3.5rem] shadow-2xl relative z-10">
-        <div className="flex justify-between items-center mb-6">
-          {selectedGroup ? (
-            <button onClick={() => setSelectedGroup(null)} className="p-2 bg-white/10 rounded-full text-white">
-              <ArrowLeft size={20} />
-            </button>
-          ) : (
-            <div className="bg-bloom-cream/20 px-4 py-1 rounded-full text-[10px] text-bloom-cream font-bold uppercase tracking-widest">
-              Overview
+    <div className="dashboard-shell min-h-screen pb-32">
+      <header className="dashboard-hero relative z-10 px-5 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-6 sm:px-8 sm:pt-8 sm:pb-8">
+        <div className="dashboard-hero-inner mx-auto max-w-5xl">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              {selectedGroup ? <button onClick={() => setSelectedGroup(null)} className="dashboard-back-button mb-4 inline-flex items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold text-white/85"><ArrowLeft size={16}/> All groups</button> : <p className="dashboard-brand mb-5 inline-flex items-center gap-2 text-xs font-bold"><span className="dashboard-brand-mark">b</span> bloom</p>}
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/55">{selectedGroup ? `${selectedGroup.mode === 'managed' ? 'Managed group' : 'Personal group'}${selectedGroup.planType === 'ajo' ? ' · Ajo rotation' : ''}` : 'Your savings at a glance'}</p>
+              <h1 className="dashboard-heading mt-1 truncate font-bold tracking-tight text-white">{selectedGroup ? selectedGroup.name : 'A little progress, every day.'}</h1>
             </div>
-          )}
-          <button 
-            onClick={() => navigate('/transactions/all')} 
-            className="w-10 h-10 bg-bloom-cream rounded-2xl flex items-center justify-center text-bloom-brown shadow-lg active:scale-90 transition-transform">
-            <ListTree size={20} /> {/* Or use History / LayoutList */}
-          </button>
-        </div>
+            <button aria-label="View all transactions" onClick={() => navigate('/transactions/all')} className="dashboard-history-button mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white"><ListTree size={19} /></button>
+          </div>
 
-        <p className="text-bloom-cream/50 text-xs font-medium uppercase tracking-tighter">
-          {selectedGroup ? `Saved in ${selectedGroup.name}` : "Total saved"}
-        </p>
-        <h2 className="text-fluid-balance font-bold text-white mt-1 flex items-baseline gap-1 overflow-hidden">
-          <span className="text-xl opacity-40 shrink-0 font-medium">₦</span>
-          <span className="truncate">
-            {formattedBalance}
-          </span>
-        </h2>
+          <div className="dashboard-balance-card mt-6 flex items-end justify-between gap-4 rounded-3xl p-5 sm:p-6">
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/60">{selectedGroup ? 'Saved in this group' : 'Total savings'}</p>
+              <p className="dashboard-total mt-2 flex min-w-0 items-baseline gap-1 text-white"><span className="font-medium text-white/55">₦</span><span className="truncate font-bold tracking-tight">{formattedBalance}</span></p>
+              {!selectedGroup && <p className="mt-2 text-xs text-white/65">Across {groups.length} {groups.length === 1 ? 'group' : 'groups'} · {activeGroupCount} active</p>}
+            </div>
+            <div className="shrink-0 text-right text-xs text-white/65">
+              {selectedGroup ? <span className={`dashboard-status-pill inline-flex rounded-full px-3 py-1 font-semibold ${selectedGroup.status === 'pending' ? 'is-pending' : ''}`}>{selectedGroup.status === 'pending' ? 'Setup pending' : 'Active'}</span> : <span className="dashboard-sparkle" aria-hidden="true">✳</span>}
+            </div>
+          </div>
+        </div>
       </header>
 
       {/* --- MAIN CONTENT --- */}
-      <main className="px-6 -mt-6 relative z-20">
+      <main className="dashboard-main relative z-20 mx-auto max-w-5xl px-4 pt-6 sm:px-8 sm:pt-8">
         {!selectedGroup ? (
           /* VIEW 1: ALL GROUPS DIRECTORY */
-          <div className="space-y-4">
+          <div className="dashboard-overview space-y-5">
             <div className="flex justify-between items-center gap-3">
-              <h3 className="text-bloom-brown-dark font-bold text-sm uppercase tracking-widest ml-2 mb-4">Your Societies</h3>
-              <button onClick={() => navigate('/join')} className="text-xs font-bold text-bloom-brown underline pb-4">Join with code</button>
+              <div><h3 className="text-bloom-brown-dark font-bold text-lg tracking-tight">Your circles</h3><p className="mt-1 text-xs text-bloom-brown/60">Choose a space to see your groups.</p></div>
+              <button onClick={() => navigate('/join')} className="dashboard-secondary-button text-xs font-bold">Join with code</button>
             </div>
             {groupsError ? <div role="alert" className="bg-white p-6 rounded-3xl border border-red-200 text-center">
-              <p className="font-bold text-bloom-brown-dark">Couldn’t load societies</p>
+              <p className="font-bold text-bloom-brown-dark">Couldn’t load your groups</p>
               <p className="text-sm text-bloom-brown/65 mt-2">{groupsError}</p>
               <button onClick={fetchGroups} className="mt-4 px-5 py-3 bg-bloom-brown text-white rounded-xl font-bold">Retry</button>
             </div> : groups.length === 0 ? <div className="bg-white/80 p-8 rounded-3xl border border-bloom-brown/5 text-center">
-              <p className="font-bold text-bloom-brown-dark">No societies yet</p>
-              <p className="text-sm text-bloom-brown/65 mt-2">Create a society to start tracking contributions.</p>
-              <button onClick={() => setIsGroupModalOpen(true)} className="mt-4 px-5 py-3 bg-bloom-brown text-white rounded-xl font-bold">Create society</button>
-            </div> : null}
-            {groups.map((group) => (
-              <button 
-                key={group._id}
-                onClick={() => setSelectedGroup(group)}
-                className="w-full bg-white p-6 rounded-[2.5rem] shadow-soft border border-bloom-brown/5 flex justify-between items-center active:scale-95 transition-all"
-              >
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 bg-bloom-sand/20 rounded-2xl flex items-center justify-center text-bloom-brown">
-                    <Users size={24} />
-                  </div>
-                  <div className="text-left">
-                    <h4 className="font-bold text-bloom-brown-dark text-base">{group.name}</h4>
-                    <p className="text-[10px] text-bloom-brown/40 font-semibold uppercase tracking-wider">
-                      {group.planType === 'ajo' && group.mode === 'managed' && group.ajo?.participantCount
-                        ? `${getParticipantCount(group)} of ${group.ajo.participantCount} contributors${group.status === 'pending' ? ' · Pending' : ''}`
-                        : `${group.members?.length || 0} ${(group.members?.length || 0) === 1 ? 'member' : 'members'}`}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex flex-col items-end gap-1">
-                  <p className="font-bold text-bloom-brown text-base">{formatCompactNumber(group.balance || 0)}</p>
-                  <span className="text-[9px] text-bloom-brown/50 font-semibold uppercase tracking-wide">Saved</span>
-                  <ChevronRight size={14} className="text-bloom-brown/20" />
-                </div>
-              </button>
-            ))}
+              <p className="font-bold text-bloom-brown-dark">Your savings journey starts here</p>
+              <p className="text-sm text-bloom-brown/65 mt-2">Create a group to start tracking your contributions.</p>
+              <button onClick={() => setIsGroupModalOpen(true)} className="mt-4 px-5 py-3 bg-bloom-brown text-white rounded-xl font-bold">Create a group</button>
+            </div> : <div className="dashboard-category-grid">
+              {[
+                { key: 'personal-flexible', mode: 'personal', planType: 'flexible', title: 'Personal savings', subtitle: 'Flexible tracking', icon: <User size={18} />, tone: 'personal' },
+                { key: 'personal-ajo', mode: 'personal', planType: 'ajo', title: 'Personal Ajo', subtitle: 'Your rotation tracker', icon: <RefreshCw size={18} />, tone: 'ajo' },
+                { key: 'managed-flexible', mode: 'managed', planType: 'flexible', title: 'Managed savings', subtitle: 'Groups you coordinate', icon: <Users size={18} />, tone: 'managed' },
+                { key: 'managed-ajo', mode: 'managed', planType: 'ajo', title: 'Managed Ajo', subtitle: 'Shared contribution rounds', icon: <Layers3 size={18} />, tone: 'managed-ajo' }
+              ].map((category) => {
+                const categoryGroups = groups.filter((group) => group.mode === category.mode && (group.planType || 'flexible') === category.planType);
+                const categoryBalance = categoryGroups.reduce((sum, group) => sum + Number(group.balance || 0), 0);
+                return <button key={category.key} onClick={() => navigate(`/groups/${category.key}`)} className={`dashboard-category-card is-${category.tone}`}>
+                  <span className="dashboard-category-icon">{category.icon}</span>
+                  <span className="dashboard-category-count">{categoryGroups.length}</span>
+                  <span className="dashboard-category-title">{category.title}</span>
+                  <span className="dashboard-category-subtitle">{category.subtitle}</span>
+                  <span className="dashboard-category-balance">₦{categoryBalance.toLocaleString()}</span>
+                  <ChevronRight className="dashboard-category-arrow" size={17} />
+                </button>;
+              })}
+            </div>}
           </div>
         ) : (
           /* VIEW 2: GROUP HISTORY DRILL-DOWN */
-            <div className="space-y-6 animate-in slide-in-from-right-10 duration-300">
+          <div className="dashboard-group-content space-y-5 animate-in slide-in-from-right-10 duration-300">
               {selectedGroup.status === 'pending' && <section className="rounded-3xl bg-white border border-bloom-brown/10 p-5">
                 <p className="font-bold text-bloom-brown-dark">Managed group pending activation</p>
                 <p className="text-sm text-bloom-brown/65 mt-2">Contributions are paused until the group admin activates this group.</p>
@@ -676,7 +669,7 @@ const formattedBalance = currentDisplayBalance > 9999999
                   <button 
                     key={item.monthYear}
                     onClick={() => navigate(`/transactions/${selectedGroup._id}?month=${item.monthYear}`)}
-                    className="w-full bg-white/80 p-6 rounded-[2.5rem] border border-bloom-brown/5 flex justify-between items-center active:scale-95 transition-all shadow-sm"
+                    className="dashboard-history-card w-full bg-white/80 p-5 sm:p-6 rounded-3xl border border-bloom-brown/5 flex justify-between items-center active:scale-[.99] transition-all shadow-sm"
                   >
                     <div className="flex items-center gap-4 text-left">
                       <div className="w-12 h-12 bg-bloom-sand/20 rounded-2xl flex items-center justify-center text-bloom-brown">
@@ -708,7 +701,7 @@ const formattedBalance = currentDisplayBalance > 9999999
       {/* --- FLOATING ACTION BUTTON --- */}
       <button 
         disabled={paymentDisabled}
-        className="fixed right-6 bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] bg-bloom-brown-dark text-white w-16 h-16 rounded-[2rem] shadow-2xl flex items-center justify-center active:scale-90 transition-transform z-40 disabled:opacity-60 disabled:cursor-not-allowed"
+        className="dashboard-fab fixed bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] bg-bloom-brown-dark text-white w-14 h-14 rounded-2xl shadow-2xl flex items-center justify-center active:scale-95 transition-transform z-40 disabled:opacity-60 disabled:cursor-not-allowed"
         onClick={() => {
           if (paymentDisabled) return;
           if (selectedGroup) {
@@ -718,10 +711,10 @@ const formattedBalance = currentDisplayBalance > 9999999
           }
         }}
       >
-        <Plus size={32} strokeWidth={3} />
+        <Plus size={27} strokeWidth={2.5} />
         
         {/* Dynamic Floating Label */}
-        <span className="absolute -top-10 bg-bloom-brown text-white text-[10px] px-3 py-1 rounded-full font-bold uppercase tracking-widest animate-bounce shadow-lg">
+        <span className="dashboard-fab-label absolute -top-9 right-0 whitespace-nowrap bg-bloom-brown text-white text-[10px] px-3 py-1.5 rounded-full font-bold shadow-lg">
           {selectedGroup?.status === 'pending' ? 'Pending activation' : adminExcludedFromRotation ? 'Not in rotation' : selectedGroup ? "Add Payment" : "New Group"}
         </span>
       </button>
@@ -742,7 +735,7 @@ const formattedBalance = currentDisplayBalance > 9999999
 
       {/* --- ADAPTIVE BOTTOM NAVIGATION --- */}
 
-      <nav className="fixed bottom-0 left-0 right-0 bg-white/80 backdrop-blur-2xl border-t border-bloom-brown/5 px-8 pt-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] flex justify-between items-center z-50">
+      <nav className="dashboard-bottom-nav fixed bottom-0 left-0 right-0 bg-white/90 backdrop-blur-2xl border-t border-bloom-brown/5 px-8 pt-3 pb-[calc(env(safe-area-inset-bottom)+.75rem)] flex justify-between items-center z-50">
           <Link to="/dashboard">
             <NavIcon icon={<Home size={24} />} label="Home" active={!selectedGroup} />
           </Link>
