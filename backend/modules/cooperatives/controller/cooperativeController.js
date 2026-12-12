@@ -95,4 +95,36 @@ async function deleteGroup(req, res) {
   }
 }
 
-module.exports = { create, list, activate, deleteGroup, validateGroup };
+async function getAjoRounds(req, res) {
+  if (!isObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid group ID' });
+  try {
+    const result = await service.getAjoRounds(req.params.id, req.user.userId);
+    if (result.missing) return res.status(404).json({ message: 'Group not found' });
+    if (result.forbidden) return res.status(403).json({ message: 'You must belong to this group to view its rounds' });
+    if (result.notAjo) return res.status(409).json({ message: 'This group does not use an Ajo rotation' });
+    return res.json(result);
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ message: 'Server error' });
+  }
+}
+
+async function updateRotationOrder(req, res) {
+  const { memberIds } = req.body || {};
+  if (!isObjectId(req.params.id) || !isObject(req.body) || !Array.isArray(memberIds) || !memberIds.every(isObjectId)) {
+    return res.status(400).json({ message: 'Provide a valid ordered list of group member IDs' });
+  }
+  try {
+    const result = await service.updateRotationOrder(req.params.id, req.user.userId, memberIds);
+    if (result.missing) return res.status(404).json({ message: 'Group not found' });
+    if (result.forbidden) return res.status(403).json({ message: 'Only the group admin can arrange the rotation' });
+    if (result.notAjo) return res.status(409).json({ message: 'Only managed Ajo groups have an editable rotation' });
+    if (result.invalidOrder) return res.status(400).json({ message: 'The rotation must include each current contributor exactly once' });
+    return res.json(result);
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ message: 'Server error' });
+  }
+}
+
+module.exports = { create, list, activate, deleteGroup, getAjoRounds, updateRotationOrder, validateGroup };

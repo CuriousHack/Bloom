@@ -6,6 +6,8 @@ const router = express.Router();
 
 router.post('/', auth, controller.create);
 router.get('/', auth, controller.list);
+router.get('/:id/ajo/rounds', auth, controller.getAjoRounds);
+router.put('/:id/ajo/rotation', auth, controller.updateRotationOrder);
 router.put('/:id/activate', auth, controller.activate);
 router.delete('/:id', auth, controller.deleteGroup);
 router.get('/join/:code', auth, membershipController.preview);

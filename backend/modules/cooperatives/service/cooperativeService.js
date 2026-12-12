@@ -4,6 +4,9 @@ const JoinRequest = require('../model/JoinRequest');
 const crypto = require('crypto');
 
 async function create(userId, groupData) {
+  if (groupData.mode === 'managed' && groupData.planType === 'ajo') {
+    groupData.ajo.rotationOrder = groupData.ajo.adminParticipates ? [userId] : [];
+  }
   const cooperative = new Cooperative({
     ...groupData,
     creator: userId,
@@ -73,4 +76,101 @@ async function deleteGroup(groupId, userId) {
   }
 }
 
-module.exports = { create, listForUser, activate, deleteGroup };
+function dateAtUtcDay(year, monthIndex, day) {
+  const lastDay = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(year, monthIndex, Math.min(day, lastDay)));
+}
+
+function generateDueDates(startDate, ajo) {
+  const start = new Date(startDate);
+  const count = ajo.participantCount;
+  const schedule = ajo.schedule;
+  const dates = [];
+  if (!start || Number.isNaN(start.getTime()) || !Number.isInteger(count) || !schedule) return dates;
+  const startDay = Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate());
+  const appendIfUpcoming = (candidate) => {
+    if (candidate.getTime() >= startDay && dates.length < count && !dates.some((date) => date.getTime() === candidate.getTime())) dates.push(candidate);
+  };
+
+  if (schedule.frequency === 'daily') {
+    for (let i = 0; i < count; i += 1) dates.push(new Date(startDay + i * 24 * 60 * 60 * 1000));
+  } else if (schedule.frequency === 'weekly') {
+    const first = new Date(startDay);
+    const weekday = Number(schedule.weekday ?? first.getUTCDay());
+    const daysUntil = (weekday - first.getUTCDay() + 7) % 7;
+    first.setUTCDate(first.getUTCDate() + daysUntil);
+    const weekInterval = Math.max(1, Number(schedule.every) || 1) * 7;
+    for (let i = 0; i < count; i += 1) {
+      const due = new Date(first);
+      due.setUTCDate(due.getUTCDate() + i * weekInterval);
+      dates.push(due);
+    }
+  } else if (schedule.frequency === 'twiceMonthly') {
+    const days = [...new Set((schedule.daysOfMonth || []).map(Number))].sort((a, b) => a - b);
+    for (let offset = 0; dates.length < count && offset < 1200; offset += 1) {
+      const month = start.getUTCMonth() + offset;
+      const year = start.getUTCFullYear() + Math.floor(month / 12);
+      const monthIndex = month % 12;
+      for (const day of days) appendIfUpcoming(dateAtUtcDay(year, monthIndex, day));
+    }
+  } else if (schedule.frequency === 'monthly') {
+    for (let offset = 0; dates.length < count && offset < 1200; offset += 1) {
+      const month = start.getUTCMonth() + offset;
+      const year = start.getUTCFullYear() + Math.floor(month / 12);
+      const monthIndex = month % 12;
+      appendIfUpcoming(dateAtUtcDay(year, monthIndex, Number(schedule.dayOfMonth) || start.getUTCDate()));
+    }
+  }
+  return dates.sort((a, b) => a - b);
+}
+
+function contributorIds(group) {
+  const ids = (group.members || []).map((member) => member._id || member);
+  return group.mode === 'managed' && group.ajo?.adminParticipates === false
+    ? ids.filter((id) => id.toString() !== group.creator.toString())
+    : ids;
+}
+
+async function getAjoRounds(groupId, userId) {
+  const group = await Cooperative.findById(groupId)
+    .populate('members', 'fullName')
+    .populate('ajo.rotationOrder', 'fullName');
+  if (!group) return { missing: true };
+  if (!group.members.some((member) => (member._id || member).toString() === userId)) return { forbidden: true };
+  if (group.planType !== 'ajo' || !group.ajo) return { notAjo: true };
+
+  const eligibleIds = contributorIds(group);
+  let rotationOrder = (group.ajo.rotationOrder || []).map((member) => member._id || member);
+  if (!rotationOrder.length && group.mode === 'managed') rotationOrder = eligibleIds;
+  const rounds = generateDueDates(group.startDate, group.ajo).map((dueDate, index) => ({
+    roundNumber: index + 1,
+    dueDate,
+    potDate: new Date(dueDate.getTime() + 24 * 60 * 60 * 1000),
+    recipient: group.mode === 'managed' ? rotationOrder[index] || null : null,
+    isPersonalCollectionRound: group.mode === 'personal' && group.ajo.personalRound === index + 1
+  }));
+  return {
+    rounds,
+    rotationOrder,
+    participantCount: group.ajo.participantCount,
+    currentParticipantCount: eligibleIds.length,
+    adminParticipates: group.mode === 'managed' ? group.ajo.adminParticipates !== false : undefined
+  };
+}
+
+async function updateRotationOrder(groupId, adminId, memberIds) {
+  const group = await Cooperative.findById(groupId);
+  if (!group) return { missing: true };
+  if (group.creator.toString() !== adminId) return { forbidden: true };
+  if (group.mode !== 'managed' || group.planType !== 'ajo' || !group.ajo) return { notAjo: true };
+  const eligible = contributorIds(group).map(String);
+  const requested = memberIds.map(String);
+  if (new Set(requested).size !== requested.length || eligible.length !== requested.length || eligible.some((id) => !requested.includes(id))) {
+    return { invalidOrder: true };
+  }
+  group.ajo.rotationOrder = memberIds;
+  await group.save();
+  return getAjoRounds(groupId, adminId);
+}
+
+module.exports = { create, listForUser, activate, deleteGroup, getAjoRounds, updateRotationOrder, generateDueDates };

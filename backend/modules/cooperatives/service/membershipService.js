@@ -17,6 +17,23 @@ function participantCount(group) {
   return members.length - (adminExcluded ? 1 : 0);
 }
 
+function syncAjoRotationOrder(group) {
+  if (group.mode !== 'managed' || group.planType !== 'ajo' || !group.ajo) return;
+  const eligible = (group.members || []).filter((member) =>
+    group.ajo.adminParticipates !== false || member.toString() !== group.creator.toString()
+  );
+  const current = group.ajo.rotationOrder || [];
+  if (!current.length) {
+    group.ajo.rotationOrder = eligible;
+    return;
+  }
+  const existingIds = new Set(current.map((member) => member.toString()));
+  for (const member of eligible) {
+    if (!existingIds.has(member.toString())) current.push(member);
+  }
+  group.ajo.rotationOrder = current;
+}
+
 async function getJoinPreview(code) {
   const group = await Cooperative.findOne({ joinCode: code.trim().toUpperCase(), mode: 'managed' })
     .select('name mode planType status startDate members ajo creator')
@@ -62,6 +79,7 @@ async function addMemberByEmail(groupId, adminId, email) {
   if (group.members.some((member) => member.toString() === user._id.toString())) return { alreadyMember: true };
 
   group.members.push(user._id);
+  syncAjoRotationOrder(group);
   await group.save();
   return { group, member: { _id: user._id, fullName: user.fullName } };
 }
@@ -89,6 +107,7 @@ async function reviewJoinRequest(groupId, requestId, adminId, decision) {
   if (decision === 'approve') {
     if (isAtCapacity(group)) return { full: true };
     if (!group.members.some((member) => member.toString() === request.user.toString())) group.members.push(request.user);
+    syncAjoRotationOrder(group);
     await group.save();
     request.status = 'approved';
   } else {

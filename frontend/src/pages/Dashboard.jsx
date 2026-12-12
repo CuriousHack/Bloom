@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, ChevronRight, Calendar, Users,ListTree, ArrowLeft, User, Home, PieChart, Check, X, Trash2 } from 'lucide-react';
+import { Plus, ChevronRight, Calendar, Users,ListTree, ArrowLeft, User, Home, PieChart, Check, X, Trash2, ArrowUp, ArrowDown, Save } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Link } from 'react-router-dom';
 import api from '../api/axios';
@@ -50,6 +50,10 @@ const Dashboard = () => {
   const [contributionReviews, setContributionReviews] = useState([]);
   const [contributionReviewError, setContributionReviewError] = useState('');
   const [reviewingContributionId, setReviewingContributionId] = useState('');
+  const [ajoRounds, setAjoRounds] = useState(null);
+  const [showAjoRounds, setShowAjoRounds] = useState(false);
+  const [ajoRoundsError, setAjoRoundsError] = useState('');
+  const [isSavingRotation, setIsSavingRotation] = useState(false);
   const currentUserId = (() => {
     try {
       const user = JSON.parse(localStorage.getItem('user') || '{}');
@@ -83,6 +87,13 @@ const Dashboard = () => {
     }
   }, [selectedGroup?._id, selectedGroup?.mode, currentUserId]);
 
+  useEffect(() => {
+    setAjoRounds(null);
+    setShowAjoRounds(false);
+    setAjoRoundsError('');
+    if (selectedGroup?.planType === 'ajo') fetchAjoRounds(selectedGroup._id);
+  }, [selectedGroup?._id, selectedGroup?.planType, selectedGroup?.members?.length, selectedGroup?.ajo?.rotationOrder?.length]);
+
   const fetchGroups = async () => {
     setLoading(true);
     setGroupsError('');
@@ -93,6 +104,38 @@ const Dashboard = () => {
       setGroupsError('We couldn’t load your societies. Check your connection and try again.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchAjoRounds = async (groupId) => {
+    try {
+      const res = await api.get(`/cooperatives/${groupId}/ajo/rounds`);
+      setAjoRounds(res.data);
+      setAjoRoundsError('');
+    } catch (err) {
+      setAjoRoundsError(err.response?.data?.message || 'Could not load the Ajo schedule.');
+    }
+  };
+
+  const moveRotationMember = (fromIndex, toIndex) => {
+    if (!ajoRounds || toIndex < 0 || toIndex >= ajoRounds.rotationOrder.length) return;
+    const rotationOrder = [...ajoRounds.rotationOrder];
+    [rotationOrder[fromIndex], rotationOrder[toIndex]] = [rotationOrder[toIndex], rotationOrder[fromIndex]];
+    setAjoRounds((current) => ({ ...current, rotationOrder }));
+  };
+
+  const saveRotationOrder = async () => {
+    if (!selectedGroup || !ajoRounds || isSavingRotation) return;
+    setIsSavingRotation(true);
+    try {
+      const res = await api.put(`/cooperatives/${selectedGroup._id}/ajo/rotation`, { memberIds: ajoRounds.rotationOrder });
+      setAjoRounds(res.data);
+      toast.success('Pot collection order saved.');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not save the collection order.');
+      fetchAjoRounds(selectedGroup._id);
+    } finally {
+      setIsSavingRotation(false);
     }
   };
 
@@ -391,6 +434,42 @@ const formattedBalance = currentDisplayBalance > 9999999
                   <p className="text-sm text-bloom-brown/65 mt-2">Deleting removes this group and its pending join requests for all members. Groups with contribution records cannot be deleted.</p>
                   <button onClick={handleDeleteGroup} disabled={isDeletingGroup} className="mt-4 w-full flex items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 font-bold text-red-800 disabled:opacity-60"><Trash2 size={17}/>{isDeletingGroup ? 'Deleting…' : 'Delete group for all members'}</button>
                 </> : <p role="status" className="text-sm text-bloom-brown/65 mt-2">Checking group history before enabling deletion…</p>}
+              </section>}
+              {selectedGroup.planType === 'ajo' && <section className="rounded-3xl bg-white border border-bloom-brown/10 p-5 space-y-4">
+                <div>
+                  <h3 className="font-bold text-bloom-brown-dark">Ajo rounds</h3>
+                  <p className="text-xs text-bloom-brown/60 mt-1">Each pot date is one day after its contribution due date.</p>
+                </div>
+                {ajoRoundsError ? <div role="alert" className="text-sm text-red-800"><p>{ajoRoundsError}</p><button onClick={() => fetchAjoRounds(selectedGroup._id)} className="mt-2 underline">Retry</button></div> : !ajoRounds ? <p role="status" className="text-sm text-bloom-brown/60">Loading the round schedule…</p> : <>
+                  {ajoRounds.rounds.length > 0 && <p className="rounded-xl bg-bloom-cream/60 p-3 text-xs text-bloom-brown/70">{ajoRounds.currentParticipantCount} of {ajoRounds.participantCount} planned contributors · Estimated completion {new Date(ajoRounds.rounds[ajoRounds.rounds.length - 1].potDate).toLocaleDateString()}</p>}
+                  {selectedGroup.mode === 'managed' && isSelectedGroupAdmin && <div className="border-b border-bloom-brown/10 pb-4">
+                    <h4 className="text-sm font-semibold text-bloom-brown-dark">Pot collection order</h4>
+                    {ajoRounds.rotationOrder.length === 0 ? <p className="text-xs text-bloom-brown/60 mt-2">Add contributors to set the collection order.</p> : <ol className="mt-2 space-y-2">{ajoRounds.rotationOrder.map((memberId, index) => {
+                      const member = (selectedGroup.members || []).find((candidate) => String(candidate._id || candidate) === String(memberId));
+                      return <li key={memberId} className="flex items-center gap-2 rounded-xl bg-bloom-cream/60 p-2">
+                        <span className="flex-1 text-sm font-medium">{index + 1}. {member?.fullName || (String(memberId) === String(selectedGroup.creator?._id || selectedGroup.creator) ? 'Group admin' : 'Member')}</span>
+                        <button aria-label={`Move ${member?.fullName || 'member'} up`} onClick={() => moveRotationMember(index, index - 1)} disabled={index === 0} className="rounded-lg p-2 text-bloom-brown disabled:opacity-30"><ArrowUp size={16}/></button>
+                        <button aria-label={`Move ${member?.fullName || 'member'} down`} onClick={() => moveRotationMember(index, index + 1)} disabled={index === ajoRounds.rotationOrder.length - 1} className="rounded-lg p-2 text-bloom-brown disabled:opacity-30"><ArrowDown size={16}/></button>
+                      </li>;
+                    })}</ol>}
+                    {ajoRounds.rotationOrder.length > 0 && <button onClick={saveRotationOrder} disabled={isSavingRotation} className="mt-3 w-full flex items-center justify-center gap-2 rounded-xl bg-bloom-brown px-4 py-3 text-sm font-bold text-white disabled:opacity-60"><Save size={16}/>{isSavingRotation ? 'Saving…' : 'Save collection order'}</button>}
+                  </div>}
+                  <button type="button" aria-expanded={showAjoRounds} aria-controls="ajo-round-schedule" onClick={() => setShowAjoRounds((visible) => !visible)} className="w-full flex items-center justify-between rounded-xl border border-bloom-brown/10 px-4 py-3 text-sm font-semibold text-bloom-brown-dark">
+                    <span>{showAjoRounds ? 'Hide' : 'Show'} collection rounds ({ajoRounds.rounds.length})</span>
+                    <ChevronRight size={18} className={`transition-transform ${showAjoRounds ? 'rotate-90' : ''}`} />
+                  </button>
+                  {showAjoRounds && <div id="ajo-round-schedule" className="max-h-[50vh] space-y-2 overflow-y-auto overscroll-contain pr-1">
+                    {ajoRounds.rounds.map((round) => {
+                      const recipientId = round.recipient?._id || round.recipient;
+                      const recipient = (selectedGroup.members || []).find((member) => String(member._id || member) === String(recipientId));
+                      const recipientName = round.isPersonalCollectionRound ? 'Your collection turn' : recipient ? `${recipient.fullName || 'Member'} collects` : selectedGroup.mode === 'managed' ? 'Collection order not assigned' : `Round ${round.roundNumber}`;
+                      return <div key={round.roundNumber} className="flex items-center gap-3 rounded-xl bg-bloom-cream/50 p-3">
+                        <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-xs font-bold text-bloom-brown">{round.roundNumber}</div>
+                        <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-bloom-brown-dark">{recipientName}</p><p className="text-xs text-bloom-brown/60">Contribute {new Date(round.dueDate).toLocaleDateString()} · Pot {new Date(round.potDate).toLocaleDateString()}</p></div>
+                      </div>;
+                    })}
+                  </div>}
+                </>}
               </section>}
               {selectedGroup.mode === 'managed' && <section className="rounded-3xl bg-white border border-bloom-brown/10 p-5 space-y-5">
                 <div>
