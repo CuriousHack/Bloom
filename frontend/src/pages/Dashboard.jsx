@@ -29,6 +29,8 @@ const getParticipantCount = (group) => {
   return members.length - (excludeAdmin ? 1 : 0);
 };
 
+const localDateInputValue = (date = new Date()) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
 const Dashboard = () => {
   const [groups, setGroups] = useState([]);
   const [selectedGroup, setSelectedGroup] = useState(null); // The "Drill Down" state
@@ -54,6 +56,10 @@ const Dashboard = () => {
   const [showAjoRounds, setShowAjoRounds] = useState(false);
   const [ajoRoundsError, setAjoRoundsError] = useState('');
   const [isSavingRotation, setIsSavingRotation] = useState(false);
+  const [payoutEntryRound, setPayoutEntryRound] = useState(null);
+  const [payoutAmount, setPayoutAmount] = useState('');
+  const [payoutDate, setPayoutDate] = useState(localDateInputValue());
+  const [isSavingPayout, setIsSavingPayout] = useState(false);
   const currentUserId = (() => {
     try {
       const user = JSON.parse(localStorage.getItem('user') || '{}');
@@ -90,6 +96,9 @@ const Dashboard = () => {
   useEffect(() => {
     setAjoRounds(null);
     setShowAjoRounds(false);
+    setPayoutEntryRound(null);
+    setPayoutAmount('');
+    setPayoutDate(localDateInputValue());
     setAjoRoundsError('');
     if (selectedGroup?.planType === 'ajo') fetchAjoRounds(selectedGroup._id);
   }, [selectedGroup?._id, selectedGroup?.planType, selectedGroup?.members?.length, selectedGroup?.ajo?.rotationOrder?.length]);
@@ -136,6 +145,27 @@ const Dashboard = () => {
       fetchAjoRounds(selectedGroup._id);
     } finally {
       setIsSavingRotation(false);
+    }
+  };
+
+  const handleRecordPayout = async (event) => {
+    event.preventDefault();
+    if (!selectedGroup || !payoutEntryRound || isSavingPayout) return;
+    setIsSavingPayout(true);
+    try {
+      await api.post(`/cooperatives/${selectedGroup._id}/ajo/payouts`, {
+        roundNumber: payoutEntryRound,
+        amount: Number(payoutAmount),
+        paidAt: payoutDate
+      });
+      await fetchAjoRounds(selectedGroup._id);
+      setPayoutEntryRound(null);
+      setPayoutAmount('');
+      toast.success('Payout recorded.');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not record this payout.');
+    } finally {
+      setIsSavingPayout(false);
     }
   };
 
@@ -463,9 +493,24 @@ const formattedBalance = currentDisplayBalance > 9999999
                       const recipientId = round.recipient?._id || round.recipient;
                       const recipient = (selectedGroup.members || []).find((member) => String(member._id || member) === String(recipientId));
                       const recipientName = round.isPersonalCollectionRound ? 'Your collection turn' : recipient ? `${recipient.fullName || 'Member'} collects` : selectedGroup.mode === 'managed' ? 'Collection order not assigned' : `Round ${round.roundNumber}`;
-                      return <div key={round.roundNumber} className="flex items-center gap-3 rounded-xl bg-bloom-cream/50 p-3">
-                        <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-xs font-bold text-bloom-brown">{round.roundNumber}</div>
-                        <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-bloom-brown-dark">{recipientName}</p><p className="text-xs text-bloom-brown/60">Contribute {new Date(round.dueDate).toLocaleDateString()} · Pot {new Date(round.potDate).toLocaleDateString()}</p></div>
+                      const payout = (ajoRounds.payouts || []).find((item) => item.roundNumber === round.roundNumber);
+                      const personalRoundIsSet = Boolean(selectedGroup.ajo?.personalRound || ajoRounds.rounds.some((scheduledRound) => scheduledRound.isPersonalCollectionRound));
+                      const canRecordPayout = (selectedGroup.mode === 'managed' ? isSelectedGroupAdmin && selectedGroup.status === 'active' : !personalRoundIsSet || round.isPersonalCollectionRound);
+                      const potDateValue = new Date(round.potDate);
+                      const potDateInput = `${potDateValue.getFullYear()}-${String(potDateValue.getMonth() + 1).padStart(2, '0')}-${String(potDateValue.getDate()).padStart(2, '0')}`;
+                      const isMatured = localDateInputValue() >= potDateInput;
+                      return <div key={round.roundNumber} className="rounded-xl bg-bloom-cream/50 p-3">
+                        <div className="flex items-center gap-3">
+                          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-xs font-bold text-bloom-brown">{round.roundNumber}</div>
+                          <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-bloom-brown-dark">{recipientName}</p><p className="text-xs text-bloom-brown/60">Contribute {new Date(round.dueDate).toLocaleDateString()} · Pot {new Date(round.potDate).toLocaleDateString()}</p></div>
+                        </div>
+                        {payout ? <p className="mt-2 border-t border-bloom-brown/10 pt-2 text-xs font-semibold text-green-800">Payout recorded: ₦{Number(payout.amount).toLocaleString()} · {new Date(payout.paidAt).toLocaleDateString()}{payout.recipient?.fullName ? ` · ${payout.recipient.fullName}` : ''}{payout.recordedBy?.fullName ? ` · logged by ${payout.recordedBy.fullName}` : ''}</p> : canRecordPayout && isMatured && <button type="button" onClick={() => { setPayoutEntryRound(round.roundNumber); setPayoutAmount(''); setPayoutDate(localDateInputValue()); }} className="mt-2 border-t border-bloom-brown/10 pt-2 text-xs font-bold text-bloom-brown">Record payout</button>}
+                        {!payout && canRecordPayout && !isMatured && <p className="mt-2 border-t border-bloom-brown/10 pt-2 text-xs text-bloom-brown/60">Payout can be recorded from {potDateValue.toLocaleDateString()}.</p>}
+                        {!payout && payoutEntryRound === round.roundNumber && <form onSubmit={handleRecordPayout} className="mt-3 space-y-2 border-t border-bloom-brown/10 pt-3">
+                          <label className="block text-xs font-semibold">Payout amount (₦)<input required type="number" min="0.01" step="0.01" value={payoutAmount} onChange={(event) => setPayoutAmount(event.target.value)} className="mt-1 w-full rounded-lg border border-bloom-brown/15 bg-white px-3 py-2 text-sm" disabled={isSavingPayout}/></label>
+                          <label className="block text-xs font-semibold">Date paid<input required type="date" min={potDateInput} max={localDateInputValue()} value={payoutDate} onChange={(event) => setPayoutDate(event.target.value)} className="mt-1 w-full rounded-lg border border-bloom-brown/15 bg-white px-3 py-2 text-sm" disabled={isSavingPayout}/></label>
+                          <div className="flex gap-2"><button type="submit" disabled={isSavingPayout || !payoutAmount || !payoutDate} className="flex-1 rounded-lg bg-bloom-brown px-3 py-2 text-xs font-bold text-white disabled:opacity-60">{isSavingPayout ? 'Saving…' : 'Save payout'}</button><button type="button" onClick={() => setPayoutEntryRound(null)} disabled={isSavingPayout} className="rounded-lg border border-bloom-brown/20 px-3 py-2 text-xs font-semibold">Cancel</button></div>
+                        </form>}
                       </div>;
                     })}
                   </div>}

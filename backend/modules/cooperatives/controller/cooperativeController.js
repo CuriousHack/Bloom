@@ -127,4 +127,31 @@ async function updateRotationOrder(req, res) {
   }
 }
 
-module.exports = { create, list, activate, deleteGroup, getAjoRounds, updateRotationOrder, validateGroup };
+async function recordAjoPayout(req, res) {
+  const { roundNumber, amount, paidAt } = req.body || {};
+  if (!isObjectId(req.params.id) || !isObject(req.body) || !validInteger(roundNumber, 1) ||
+      !isPositiveAmount(amount) || !isValidDate(paidAt)) {
+    return res.status(400).json({ message: 'Enter a valid round, payout amount, and payout date' });
+  }
+  try {
+    const result = await service.recordAjoPayout(req.params.id, req.user.userId, {
+      roundNumber: Number(roundNumber), amount: Number(amount), paidAt
+    });
+    if (result.missing) return res.status(404).json({ message: 'Group not found' });
+    if (result.forbidden) return res.status(403).json({ message: 'Only a group member can record their payout, and only the admin can record a managed-group payout' });
+    if (result.notAjo) return res.status(409).json({ message: 'Payouts can only be recorded for Ajo groups' });
+    if (result.inactive) return res.status(409).json({ message: 'Activate the managed group before recording payouts' });
+    if (result.invalidRound) return res.status(400).json({ message: 'Choose a valid collection round' });
+    if (result.beforeMaturity) return res.status(409).json({ message: 'A payout cannot be recorded before the pot date', potDate: result.potDate });
+    if (result.futureDate) return res.status(400).json({ message: 'Payout date cannot be in the future' });
+    if (result.wrongPersonalRound) return res.status(409).json({ message: 'This personal group has a different collection round saved' });
+    if (result.orderMissing) return res.status(409).json({ message: 'Assign a collection order before recording this payout' });
+    if (result.alreadyPaid) return res.status(409).json({ message: 'A payout has already been recorded for this round' });
+    return res.status(201).json(result.payout);
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ message: 'Server error' });
+  }
+}
+
+module.exports = { create, list, activate, deleteGroup, getAjoRounds, updateRotationOrder, recordAjoPayout, validateGroup };
