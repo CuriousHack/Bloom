@@ -2,16 +2,22 @@ const service = require('../service/contributionService');
 const { isObject, isObjectId, isPositiveAmount, isValidDate } = require('../../../utils/validation');
 
 async function create(req, res) {
-  const { amount, date, description, cooperativeId } = req.body || {};
-  if (!isObject(req.body) || !isPositiveAmount(amount) || !isValidDate(date) || !isObjectId(cooperativeId) || (description !== undefined && typeof description !== 'string')) {
+  const { amount, date, description, cooperativeId, roundNumber } = req.body || {};
+  if (!isObject(req.body) || !isPositiveAmount(amount) || !isValidDate(date) || !isObjectId(cooperativeId) ||
+      (roundNumber !== undefined && (!Number.isInteger(Number(roundNumber)) || Number(roundNumber) < 1)) ||
+      (description !== undefined && typeof description !== 'string')) {
     return res.status(400).json({ message: 'Enter a valid society, positive amount, date, and optional description' });
   }
   try {
-    const result = await service.create(req.user.userId, { amount, date, description, cooperativeId });
+    const result = await service.create(req.user.userId, { amount, date, description, cooperativeId, roundNumber: roundNumber === undefined ? undefined : Number(roundNumber) });
     if (result.forbidden) return res.status(403).json({ message: 'You must belong to this society to add a contribution' });
     if (result.deleting) return res.status(409).json({ message: 'This group is being deleted and cannot accept contributions' });
     if (result.notParticipant) return res.status(403).json({ message: 'The admin is not participating in this Ajo rotation' });
     if (result.pending) return res.status(409).json({ message: 'This group is pending activation and cannot accept contributions yet' });
+    if (result.invalidRound) return res.status(400).json({ message: 'Choose a valid Ajo round' });
+    if (result.amountMismatch) return res.status(400).json({ message: 'Ajo contributions must match the fixed amount for each round' });
+    if (result.roundAlreadyRecorded) return res.status(409).json({ message: 'You already have a contribution recorded for this round' });
+    if (result.notAjo) return res.status(400).json({ message: 'Round numbers can only be used for Ajo contributions' });
     res.json(result.contribution);
   }
   catch (err) { console.error(err); res.status(500).send('Server Error'); }

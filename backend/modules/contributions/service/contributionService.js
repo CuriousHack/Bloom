@@ -7,7 +7,7 @@ function getCreationTime(contribution) {
   return contribution.createdAt || contribution._id.getTimestamp();
 }
 
-async function create(userId, { amount, date, description, cooperativeId }) {
+async function create(userId, { amount, date, description, cooperativeId, roundNumber }) {
   const cooperative = await Cooperative.findOne({ _id: cooperativeId, members: userId }).select('_id status mode creator planType ajo +deletionPending');
   if (!cooperative) return { forbidden: true };
   if (cooperative.deletionPending) return { deleting: true };
@@ -16,9 +16,17 @@ async function create(userId, { amount, date, description, cooperativeId }) {
     cooperative.creator?.toString() === userId && cooperative.ajo?.adminParticipates === false) {
     return { notParticipant: true };
   }
+  if (cooperative.planType === 'ajo') {
+    if (!Number.isInteger(Number(roundNumber)) || Number(roundNumber) < 1 || Number(roundNumber) > cooperative.ajo.participantCount) return { invalidRound: true };
+    if (Math.round(Number(amount) * 100) !== Math.round(Number(cooperative.ajo.contributionAmount) * 100)) return { amountMismatch: true };
+    if (await Contribution.exists({ cooperative: cooperativeId, user: userId, roundNumber: Number(roundNumber) })) return { roundAlreadyRecorded: true };
+  } else if (roundNumber !== undefined) {
+    return { notAjo: true };
+  }
   const contribution = new Contribution({
     user: userId,
     cooperative: cooperativeId,
+    ...(cooperative.planType === 'ajo' ? { roundNumber: Number(roundNumber) } : {}),
     amount: Number(amount),
     date,
     description,
@@ -27,7 +35,13 @@ async function create(userId, { amount, date, description, cooperativeId }) {
     approvalStatus: cooperative.mode === 'managed' ? 'pending' : 'approved',
     ...(cooperative.mode === 'managed' ? { submittedAt: new Date() } : {})
   });
-  const savedContribution = await contribution.save();
+  let savedContribution;
+  try {
+    savedContribution = await contribution.save();
+  } catch (error) {
+    if (error.code === 11000 && cooperative.planType === 'ajo') return { roundAlreadyRecorded: true };
+    throw error;
+  }
   const writableGroup = await Cooperative.exists({ _id: cooperativeId, deletionPending: { $ne: true } });
   if (!writableGroup) {
     await Contribution.deleteOne({ _id: savedContribution._id });

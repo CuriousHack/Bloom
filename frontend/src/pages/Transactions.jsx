@@ -133,7 +133,7 @@ const Transactions = () => {
                   className="active:scale-95 transition-transform cursor-pointer ...">
                   <p className="font-bold text-bloom-brown-dark text-sm">{new Date(p.date).toLocaleDateString()}</p>
                   <p className="text-[10px] text-bloom-brown/60 uppercase font-bold tracking-widest">
-                    {p.cooperative?.name || 'Bloom'} • {p.description || 'Contribution'}
+                    {p.cooperative?.name || 'Bloom'} • {p.roundNumber ? `Round ${p.roundNumber}` : p.description || 'Contribution'}
                   </p>
                   {(p.approvalStatus === 'pending' || p.approvalStatus === 'rejected' || p.pendingUpdate?.changes) && <span className={`mt-1 inline-flex rounded-full px-2 py-1 text-[9px] font-bold uppercase tracking-wide ${p.approvalStatus === 'rejected' ? 'bg-red-50 text-red-800' : 'bg-amber-50 text-amber-900'}`}>
                     {p.pendingUpdate?.changes ? 'Edit awaiting approval' : p.approvalStatus === 'pending' ? 'Awaiting approval' : 'Rejected'}

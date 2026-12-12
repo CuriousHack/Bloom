@@ -1,17 +1,28 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Wallet, X, Banknote, Calendar as CalIcon } from 'lucide-react';
 import api from '../api/axios';
 import toast from 'react-hot-toast';
 
-const AddPaymentModal = ({ isOpen, onClose, selectedGroup, onPaymentSuccess }) => {
+const AddPaymentModal = ({ isOpen, onClose, selectedGroup, onPaymentSuccess, existingContributions = [] }) => {
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [roundNumber, setRoundNumber] = useState('');
+  const isAjo = selectedGroup?.planType === 'ajo';
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setAmount(isAjo ? String(selectedGroup?.ajo?.contributionAmount || '') : '');
+    setRoundNumber('');
+    setDate(new Date().toISOString().split('T')[0]);
+    setDescription('');
+  }, [isOpen, selectedGroup?._id]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!amount || amount <= 0) return toast.error("Enter a valid amount");
+    if (isAjo && !roundNumber) return toast.error('Choose the contribution round');
 
     setIsSubmitting(true);
     const loadingToast = toast.loading("Recording your contribution...");
@@ -20,8 +31,9 @@ const AddPaymentModal = ({ isOpen, onClose, selectedGroup, onPaymentSuccess }) =
       const res = await api.post('/contributions', {
         cooperativeId: selectedGroup._id,
         amount: Number(amount),
-        description: description || `Monthly contribution to ${selectedGroup.name}`,
-        date: date || new Date().toISOString()
+        description: description || (isAjo ? `Ajo contribution to ${selectedGroup.name} · Round ${roundNumber}` : `Monthly contribution to ${selectedGroup.name}`),
+        date: date || new Date().toISOString(),
+        ...(isAjo ? { roundNumber: Number(roundNumber) } : {})
       });
 
       toast.success(res.data.approvalStatus === 'pending' ? 'Contribution submitted for admin approval.' : 'Payment recorded! 💰', { id: loadingToast });
@@ -31,6 +43,7 @@ const AddPaymentModal = ({ isOpen, onClose, selectedGroup, onPaymentSuccess }) =
       
       // Reset and close
       setAmount("");
+      setRoundNumber('');
       setDescription("");
       onClose();
     } catch (err) {
@@ -78,12 +91,26 @@ const AddPaymentModal = ({ isOpen, onClose, selectedGroup, onPaymentSuccess }) =
               autoFocus
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
+              readOnly={isAjo}
               className="bg-transparent w-full outline-none text-bloom-brown-dark font-semibold text-xl placeholder:text-bloom-brown/45"
               placeholder="0.00"
               aria-label="Payment amount in naira"
               disabled={isSubmitting}
             />
           </div>
+          {isAjo && <>
+            <p className="-mt-2 text-xs text-bloom-brown/60">Ajo contributions use the fixed amount of ₦{Number(selectedGroup?.ajo?.contributionAmount || 0).toLocaleString()} per round.</p>
+            <label className="block text-xs font-bold text-bloom-brown/70">Contribution round
+              <select required value={roundNumber} onChange={(event) => setRoundNumber(event.target.value)} className="mt-2 w-full rounded-xl border border-bloom-brown/15 bg-white px-3 py-3 text-sm font-semibold text-bloom-brown-dark" disabled={isSubmitting}>
+                <option value="">Choose a round</option>
+                {Array.from({ length: Number(selectedGroup?.ajo?.participantCount || 0) }, (_, index) => {
+                  const number = index + 1;
+                  const alreadyRecorded = existingContributions.some((contribution) => contribution.roundNumber === number);
+                  return <option key={number} value={number} disabled={alreadyRecorded}>Round {number}{alreadyRecorded ? ' · already recorded' : ''}</option>;
+                })}
+              </select>
+            </label>
+          </>}
 
         {/* Date input  */}
           <label className="block text-xs font-bold text-bloom-brown/70 mb-2">Payment date</label>

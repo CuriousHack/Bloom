@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const ContributionSchema = new mongoose.Schema({
   user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   cooperative: { type: mongoose.Schema.Types.ObjectId, ref: 'Cooperative', required: true },
+  roundNumber: { type: Number, min: 1 },
   amount: { type: Number, required: true },
   date: { type: Date, required: true },
   description: String,
@@ -27,5 +28,10 @@ const ContributionSchema = new mongoose.Schema({
     reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
   }]
 });
+
+ContributionSchema.index(
+  { cooperative: 1, user: 1, roundNumber: 1 },
+  { unique: true, partialFilterExpression: { roundNumber: { $exists: true } } }
+);
 
 module.exports = mongoose.model('Contribution', ContributionSchema);

@@ -143,12 +143,17 @@ async function getAjoRounds(groupId, userId) {
   const eligibleIds = contributorIds(group);
   let rotationOrder = (group.ajo.rotationOrder || []).map((member) => member._id || member);
   if (!rotationOrder.length && group.mode === 'managed') rotationOrder = eligibleIds;
+  const roundContributions = await Contribution.find({ cooperative: groupId, roundNumber: { $exists: true } })
+    .select('user roundNumber amount approvalStatus date')
+    .populate('user', 'fullName')
+    .sort({ roundNumber: 1, date: 1 });
   const rounds = generateDueDates(group.startDate, group.ajo).map((dueDate, index) => ({
     roundNumber: index + 1,
     dueDate,
     potDate: new Date(dueDate.getTime() + 24 * 60 * 60 * 1000),
     recipient: group.mode === 'managed' ? rotationOrder[index] || null : null,
-    isPersonalCollectionRound: group.mode === 'personal' && group.ajo.personalRound === index + 1
+    isPersonalCollectionRound: group.mode === 'personal' && group.ajo.personalRound === index + 1,
+    contributions: roundContributions.filter((contribution) => contribution.roundNumber === index + 1)
   }));
   const payouts = await AjoPayout.find({ cooperative: groupId })
     .populate('recipient', 'fullName')

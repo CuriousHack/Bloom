@@ -208,6 +208,7 @@ const Dashboard = () => {
       await api.put(`/contributions/${contributionId}/review`, { decision });
       await fetchContributionReviews(selectedGroup._id);
       await fetchContributions(selectedGroup._id);
+      if (selectedGroup.planType === 'ajo') await fetchAjoRounds(selectedGroup._id);
       const updatedGroups = await api.get('/cooperatives');
       setGroups(updatedGroups.data);
       const current = updatedGroups.data.find((group) => group._id === selectedGroup._id);
@@ -310,6 +311,7 @@ const Dashboard = () => {
   const handlePaymentSuccess = (newPayment) => {
     // Update the local contributions list
     setContributions(prev => [newPayment, ...prev]);
+    if (selectedGroup.planType === 'ajo') fetchAjoRounds(selectedGroup._id);
     setGroups((previous) => previous.map((group) => group._id === selectedGroup._id ? { ...group, hasContributions: true } : group));
 
     if (newPayment.approvalStatus === 'pending') {
@@ -494,6 +496,16 @@ const formattedBalance = currentDisplayBalance > 9999999
                       const recipient = (selectedGroup.members || []).find((member) => String(member._id || member) === String(recipientId));
                       const recipientName = round.isPersonalCollectionRound ? 'Your collection turn' : recipient ? `${recipient.fullName || 'Member'} collects` : selectedGroup.mode === 'managed' ? 'Collection order not assigned' : `Round ${round.roundNumber}`;
                       const payout = (ajoRounds.payouts || []).find((item) => item.roundNumber === round.roundNumber);
+                      const expectedContributorIds = selectedGroup.mode === 'managed' ? ajoRounds.rotationOrder : [currentUserId];
+                      const roundMembers = expectedContributorIds.map((memberId) => {
+                        const member = (selectedGroup.members || []).find((candidate) => String(candidate._id || candidate) === String(memberId));
+                        const entry = (round.contributions || []).find((contribution) => String(contribution.user?._id || contribution.user) === String(memberId));
+                        const status = !entry ? 'Not recorded' : entry.approvalStatus === 'pending' ? 'Awaiting approval' : entry.approvalStatus === 'rejected' ? 'Rejected' : 'Contributed';
+                        return { id: memberId, name: member?.fullName || (String(memberId) === String(currentUserId) ? 'You' : 'Member'), status };
+                      });
+                      const contributedCount = roundMembers.filter((member) => member.status === 'Contributed').length;
+                      const awaitingCount = roundMembers.filter((member) => member.status === 'Awaiting approval').length;
+                      const expectedCount = selectedGroup.mode === 'managed' ? ajoRounds.participantCount : 1;
                       const personalRoundIsSet = Boolean(selectedGroup.ajo?.personalRound || ajoRounds.rounds.some((scheduledRound) => scheduledRound.isPersonalCollectionRound));
                       const canRecordPayout = (selectedGroup.mode === 'managed' ? isSelectedGroupAdmin && selectedGroup.status === 'active' : !personalRoundIsSet || round.isPersonalCollectionRound);
                       const potDateValue = new Date(round.potDate);
@@ -504,6 +516,10 @@ const formattedBalance = currentDisplayBalance > 9999999
                           <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-xs font-bold text-bloom-brown">{round.roundNumber}</div>
                           <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-bloom-brown-dark">{recipientName}</p><p className="text-xs text-bloom-brown/60">Contribute {new Date(round.dueDate).toLocaleDateString()} · Pot {new Date(round.potDate).toLocaleDateString()}</p></div>
                         </div>
+                        {roundMembers.length > 0 && <details className="mt-2 border-t border-bloom-brown/10 pt-2">
+                          <summary className="cursor-pointer text-xs font-semibold text-bloom-brown/75">Contributions: {contributedCount} / {expectedCount} confirmed{awaitingCount ? ` · ${awaitingCount} awaiting approval` : ''}</summary>
+                          <ul className="mt-2 space-y-1">{roundMembers.map((member) => <li key={member.id} className="flex justify-between gap-2 text-xs"><span>{member.name}</span><span className={member.status === 'Contributed' ? 'text-green-800' : member.status === 'Awaiting approval' ? 'text-amber-800' : member.status === 'Rejected' ? 'text-red-800' : 'text-bloom-brown/55'}>{member.status}</span></li>)}</ul>
+                        </details>}
                         {payout ? <p className="mt-2 border-t border-bloom-brown/10 pt-2 text-xs font-semibold text-green-800">Payout recorded: ₦{Number(payout.amount).toLocaleString()} · {new Date(payout.paidAt).toLocaleDateString()}{payout.recipient?.fullName ? ` · ${payout.recipient.fullName}` : ''}{payout.recordedBy?.fullName ? ` · logged by ${payout.recordedBy.fullName}` : ''}</p> : canRecordPayout && isMatured && <button type="button" onClick={() => { setPayoutEntryRound(round.roundNumber); setPayoutAmount(''); setPayoutDate(localDateInputValue()); }} className="mt-2 border-t border-bloom-brown/10 pt-2 text-xs font-bold text-bloom-brown">Record payout</button>}
                         {!payout && canRecordPayout && !isMatured && <p className="mt-2 border-t border-bloom-brown/10 pt-2 text-xs text-bloom-brown/60">Payout can be recorded from {potDateValue.toLocaleDateString()}.</p>}
                         {!payout && payoutEntryRound === round.roundNumber && <form onSubmit={handleRecordPayout} className="mt-3 space-y-2 border-t border-bloom-brown/10 pt-3">
@@ -556,7 +572,7 @@ const formattedBalance = currentDisplayBalance > 9999999
                         const shownAmount = isUpdate ? (changes.amount?.to ?? item.amount) : item.amount;
                         return <li key={item._id} className="rounded-xl bg-bloom-cream/60 p-3 space-y-2">
                           <div className="flex justify-between gap-3 text-sm">
-                            <div><p className="font-semibold text-bloom-brown-dark">{item.user?.fullName || 'Member'} · {isUpdate ? 'Edit request' : 'New contribution'}</p><p className="text-xs text-bloom-brown/65 mt-1">{new Date(item.date).toLocaleDateString()}</p></div>
+                            <div><p className="font-semibold text-bloom-brown-dark">{item.user?.fullName || 'Member'} · {isUpdate ? 'Edit request' : 'New contribution'}</p><p className="text-xs text-bloom-brown/65 mt-1">{new Date(item.date).toLocaleDateString()}{item.roundNumber ? ` · Round ${item.roundNumber}` : ''}</p></div>
                             <p className="font-bold text-bloom-brown">₦{Number(shownAmount).toLocaleString()}</p>
                           </div>
                           {isUpdate && <ul className="text-xs text-bloom-brown/70 space-y-1">{Object.entries(changes).map(([field, value]) => <li key={field}>{({amount:'Amount',description:'Note',date:'Date'}[field] || field)}: {field === 'amount' ? `₦${Number(value.from).toLocaleString()} → ₦${Number(value.to).toLocaleString()}` : field === 'date' ? `${new Date(value.from).toLocaleDateString()} → ${new Date(value.to).toLocaleDateString()}` : `${value.from || '(empty)'} → ${value.to || '(empty)'}`}</li>)}</ul>}
@@ -660,6 +676,7 @@ const formattedBalance = currentDisplayBalance > 9999999
         onClose={() => setIsPaymentModalOpen(false)}
         selectedGroup={selectedGroup}
         onPaymentSuccess={handlePaymentSuccess}
+        existingContributions={contributions}
       />
 
       {/* --- ADAPTIVE BOTTOM NAVIGATION --- */}
