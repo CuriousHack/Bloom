@@ -154,4 +154,23 @@ async function recordAjoPayout(req, res) {
   }
 }
 
-module.exports = { create, list, activate, deleteGroup, getAjoRounds, updateRotationOrder, recordAjoPayout, validateGroup };
+async function updatePersonalRound(req, res) {
+  const personalRound = req.body?.personalRound;
+  if (!isObjectId(req.params.id) || !isObject(req.body) || !validInteger(personalRound, 1)) {
+    return res.status(400).json({ message: 'Choose a valid personal collection round' });
+  }
+  try {
+    const result = await service.updatePersonalRound(req.params.id, req.user.userId, Number(personalRound));
+    if (result.missing) return res.status(404).json({ message: 'Group not found' });
+    if (result.forbidden) return res.status(403).json({ message: 'Only the personal group owner can update the collection round' });
+    if (result.notPersonalAjo) return res.status(409).json({ message: 'This setting is only available for personal Ajo groups' });
+    if (result.invalidRound) return res.status(400).json({ message: 'Collection round must be within the participant count' });
+    if (result.locked) return res.status(409).json({ message: 'The collection round cannot be changed after a payout has been recorded' });
+    return res.json({ personalRound: result.personalRound });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ message: 'Server error' });
+  }
+}
+
+module.exports = { create, list, activate, deleteGroup, getAjoRounds, updateRotationOrder, updatePersonalRound, recordAjoPayout, validateGroup };

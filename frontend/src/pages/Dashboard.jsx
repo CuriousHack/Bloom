@@ -60,6 +60,8 @@ const Dashboard = () => {
   const [payoutAmount, setPayoutAmount] = useState('');
   const [payoutDate, setPayoutDate] = useState(localDateInputValue());
   const [isSavingPayout, setIsSavingPayout] = useState(false);
+  const [personalRoundSelection, setPersonalRoundSelection] = useState('');
+  const [isSavingPersonalRound, setIsSavingPersonalRound] = useState(false);
   const currentUserId = (() => {
     try {
       const user = JSON.parse(localStorage.getItem('user') || '{}');
@@ -101,7 +103,15 @@ const Dashboard = () => {
     setPayoutDate(localDateInputValue());
     setAjoRoundsError('');
     if (selectedGroup?.planType === 'ajo') fetchAjoRounds(selectedGroup._id);
-  }, [selectedGroup?._id, selectedGroup?.planType, selectedGroup?.members?.length, selectedGroup?.ajo?.rotationOrder?.length]);
+  }, [selectedGroup?._id, selectedGroup?.planType, selectedGroup?.members?.length, selectedGroup?.ajo?.rotationOrder?.length, selectedGroup?.ajo?.personalRound]);
+
+  useEffect(() => {
+    setPersonalRoundSelection(selectedGroup?.mode === 'personal' && selectedGroup?.ajo?.personalRound ? String(selectedGroup.ajo.personalRound) : '');
+  }, [selectedGroup?._id, selectedGroup?.ajo?.personalRound]);
+
+  useEffect(() => {
+    if (ajoRounds?.personalRound) setPersonalRoundSelection(String(ajoRounds.personalRound));
+  }, [ajoRounds?.personalRound]);
 
   const fetchGroups = async () => {
     setLoading(true);
@@ -166,6 +176,22 @@ const Dashboard = () => {
       toast.error(err.response?.data?.message || 'Could not record this payout.');
     } finally {
       setIsSavingPayout(false);
+    }
+  };
+
+  const handleSavePersonalRound = async (event) => {
+    event.preventDefault();
+    if (!selectedGroup || !personalRoundSelection || isSavingPersonalRound) return;
+    setIsSavingPersonalRound(true);
+    try {
+      const res = await api.put(`/cooperatives/${selectedGroup._id}/ajo/personal-round`, { personalRound: Number(personalRoundSelection) });
+      setSelectedGroup((previous) => ({ ...previous, ajo: { ...previous.ajo, personalRound: res.data.personalRound } }));
+      toast.success('Collection round updated.');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not update your collection round.');
+      if (selectedGroup?.planType === 'ajo') fetchAjoRounds(selectedGroup._id);
+    } finally {
+      setIsSavingPersonalRound(false);
     }
   };
 
@@ -373,6 +399,22 @@ const Dashboard = () => {
 const formattedBalance = currentDisplayBalance > 9999999 
   ? formatCompactNumber(currentDisplayBalance) 
   : currentDisplayBalance.toLocaleString();
+  const personalCollectionRound = selectedGroup?.mode === 'personal'
+    ? selectedGroup.ajo?.personalRound || ajoRounds?.rounds?.find((round) => round.isPersonalCollectionRound)?.roundNumber
+    : null;
+  const personalPayout = personalCollectionRound && ajoRounds?.payouts?.find((payout) => payout.roundNumber === personalCollectionRound);
+  const postCollectionRounds = personalCollectionRound && ajoRounds?.rounds
+    ? ajoRounds.rounds.filter((round) => round.roundNumber > personalCollectionRound)
+    : [];
+  const isApprovedPersonalContribution = (round) => round.contributions?.some((contribution) =>
+    String(contribution.user?._id || contribution.user) === String(currentUserId) && contribution.approvalStatus !== 'pending' && contribution.approvalStatus !== 'rejected'
+  );
+  const completedPostCollectionRounds = postCollectionRounds.filter(isApprovedPersonalContribution).length;
+  const pendingPostCollectionRounds = postCollectionRounds.filter((round) => round.contributions?.some((contribution) =>
+    String(contribution.user?._id || contribution.user) === String(currentUserId) && contribution.approvalStatus === 'pending'
+  )).length;
+  const remainingPostCollectionRounds = Math.max(0, postCollectionRounds.length - completedPostCollectionRounds);
+  const outstandingPostCollectionAmount = remainingPostCollectionRounds * Number(selectedGroup?.ajo?.contributionAmount || 0);
   return (
     <div className="min-h-screen bg-bloom-cream pb-32">
       {/* --- ADAPTIVE HEADER --- */}
@@ -474,6 +516,25 @@ const formattedBalance = currentDisplayBalance > 9999999
                 </div>
                 {ajoRoundsError ? <div role="alert" className="text-sm text-red-800"><p>{ajoRoundsError}</p><button onClick={() => fetchAjoRounds(selectedGroup._id)} className="mt-2 underline">Retry</button></div> : !ajoRounds ? <p role="status" className="text-sm text-bloom-brown/60">Loading the round schedule…</p> : <>
                   {ajoRounds.rounds.length > 0 && <p className="rounded-xl bg-bloom-cream/60 p-3 text-xs text-bloom-brown/70">{ajoRounds.currentParticipantCount} of {ajoRounds.participantCount} planned contributors · Estimated completion {new Date(ajoRounds.rounds[ajoRounds.rounds.length - 1].potDate).toLocaleDateString()}</p>}
+                  {selectedGroup.mode === 'personal' && <form onSubmit={handleSavePersonalRound} className="rounded-2xl border border-bloom-brown/10 p-4">
+                    <label className="block text-sm font-semibold text-bloom-brown-dark">Your collection round
+                      <select required value={personalRoundSelection} onChange={(event) => setPersonalRoundSelection(event.target.value)} disabled={ajoRounds.payouts.length > 0 || isSavingPersonalRound} className="mt-2 w-full rounded-xl border border-bloom-brown/15 bg-white px-3 py-3 outline-none disabled:bg-bloom-cream/60">
+                        <option value="">Choose your round</option>
+                        {Array.from({ length: Number(ajoRounds.participantCount || 0) }, (_, index) => <option key={index + 1} value={index + 1}>Round {index + 1}</option>)}
+                      </select>
+                    </label>
+                    {ajoRounds.payouts.length > 0 ? <p className="mt-2 text-xs text-bloom-brown/60">This round is locked because a payout has been recorded.</p> : <button type="submit" disabled={!personalRoundSelection || isSavingPersonalRound || Number(personalRoundSelection) === Number(ajoRounds.personalRound)} className="mt-3 w-full rounded-xl bg-bloom-brown px-4 py-3 text-sm font-bold text-white disabled:opacity-50">{isSavingPersonalRound ? 'Saving…' : 'Save collection round'}</button>}
+                  </form>}
+                  {selectedGroup.mode === 'personal' && <div className="rounded-2xl border border-bloom-brown/10 bg-bloom-cream/50 p-4">
+                    <h4 className="font-semibold text-bloom-brown-dark">After your collection</h4>
+                    {!personalCollectionRound ? <p className="mt-2 text-sm text-bloom-brown/65">Choose your collection round when recording your payout to start tracking contributions into later pots.</p> : !personalPayout ? <p className="mt-2 text-sm text-bloom-brown/65">Your collection is Round {personalCollectionRound}. Once you record that payout, Bloom will track the contributions still due for later pots.</p> : <>
+                      <p className="mt-2 text-sm text-bloom-brown/70">Payout recorded for Round {personalCollectionRound} on {new Date(personalPayout.paidAt).toLocaleDateString()}.</p>
+                      <p className="mt-3 text-sm font-semibold text-bloom-brown-dark">{completedPostCollectionRounds} of {postCollectionRounds.length} later-round contributions confirmed</p>
+                      <p className="mt-1 text-xl font-bold text-bloom-brown-dark">₦{outstandingPostCollectionAmount.toLocaleString()} remaining</p>
+                      {pendingPostCollectionRounds > 0 && <p className="mt-1 text-xs text-amber-800">{pendingPostCollectionRounds} {pendingPostCollectionRounds === 1 ? 'contribution is' : 'contributions are'} awaiting admin approval and will count once approved.</p>}
+                      <p className="mt-3 text-xs font-semibold text-bloom-brown">{remainingPostCollectionRounds > 0 ? `You're going strong — ${remainingPostCollectionRounds} more ${remainingPostCollectionRounds === 1 ? 'pot' : 'pots'} to go.` : 'All contribution rounds after your collection are covered.'}</p>
+                    </>}
+                  </div>}
                   {selectedGroup.mode === 'managed' && isSelectedGroupAdmin && <div className="border-b border-bloom-brown/10 pb-4">
                     <h4 className="text-sm font-semibold text-bloom-brown-dark">Pot collection order</h4>
                     {ajoRounds.rotationOrder.length === 0 ? <p className="text-xs text-bloom-brown/60 mt-2">Add contributors to set the collection order.</p> : <ol className="mt-2 space-y-2">{ajoRounds.rotationOrder.map((memberId, index) => {

@@ -163,10 +163,25 @@ async function getAjoRounds(groupId, userId) {
     rounds,
     rotationOrder,
     payouts,
+    personalRound: group.mode === 'personal' ? group.ajo.personalRound || null : undefined,
     participantCount: group.ajo.participantCount,
     currentParticipantCount: eligibleIds.length,
     adminParticipates: group.mode === 'managed' ? group.ajo.adminParticipates !== false : undefined
   };
+}
+
+async function updatePersonalRound(groupId, userId, personalRound) {
+  const group = await Cooperative.findById(groupId);
+  if (!group) return { missing: true };
+  if (group.mode !== 'personal' || group.planType !== 'ajo' || !group.ajo) return { notPersonalAjo: true };
+  if (group.creator.toString() !== userId) return { forbidden: true };
+  if (personalRound < 1 || personalRound > group.ajo.participantCount) return { invalidRound: true };
+  if (group.ajo.personalRound === personalRound) return { personalRound, unchanged: true };
+  if (await AjoPayout.exists({ cooperative: groupId })) return { locked: true };
+
+  group.ajo.personalRound = personalRound;
+  await group.save();
+  return { personalRound };
 }
 
 async function recordAjoPayout(groupId, userId, { roundNumber, amount, paidAt }) {
@@ -235,4 +250,4 @@ async function updateRotationOrder(groupId, adminId, memberIds) {
   return getAjoRounds(groupId, adminId);
 }
 
-module.exports = { create, listForUser, activate, deleteGroup, getAjoRounds, updateRotationOrder, recordAjoPayout, generateDueDates };
+module.exports = { create, listForUser, activate, deleteGroup, getAjoRounds, updateRotationOrder, updatePersonalRound, recordAjoPayout, generateDueDates };
