@@ -123,12 +123,14 @@ const Stats = () => {
           <p className="text-xs text-bloom-brown/60 mb-5">Share of your total contributions</p>
           {segments.length ? <>
             <div className="flex flex-wrap gap-x-4 gap-y-2 mb-5">
-              {segments.map((group) => <div key={group._id} className="flex items-center gap-2 text-xs text-bloom-brown-dark"><span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: group.color }} />{group.name}</div>)}
+              {segments.map((group) => <button type="button" key={group._id} onClick={() => navigate('/dashboard', { state: { selectedGroupId: group._id } })} className="flex items-center gap-2 rounded-lg text-left text-xs text-bloom-brown-dark hover:text-bloom-brown focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bloom-brown">
+                <span className="w-2.5 h-2.5 shrink-0 rounded-full" style={{ backgroundColor: group.color }} />{group.name}
+              </button>)}
             </div>
-            <div className="space-y-5">{segments.map((group) => <div key={group._id}>
-              <div className="flex justify-between gap-3 text-sm mb-2"><span className="font-semibold text-bloom-brown-dark">{group.name}</span><span className="text-right text-bloom-brown">{money(group.balance)} · {group.percent.toFixed(1)}%</span></div>
-              <div className="h-2.5 w-full bg-bloom-sand/50 rounded-full overflow-hidden"><div className="h-full rounded-full" style={{ width: `${group.percent}%`, backgroundColor: group.color }} /></div>
-            </div>)}</div>
+            <div className="space-y-2">{segments.map((group) => <button type="button" key={group._id} onClick={() => navigate('/dashboard', { state: { selectedGroupId: group._id } })} aria-label={`Open ${group.name}, ${money(group.balance)} saved`} className="group w-full rounded-xl p-3 text-left transition-colors hover:bg-bloom-cream/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bloom-brown">
+              <div className="mb-2 flex justify-between gap-3 text-sm"><span className="font-semibold text-bloom-brown-dark group-hover:text-bloom-brown">{group.name}</span><span className="text-right text-bloom-brown">{money(group.balance)} · {group.percent.toFixed(1)}%</span></div>
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-bloom-sand/50"><div className="h-full rounded-full" style={{ width: `${group.percent}%`, backgroundColor: group.color }} /></div>
+            </button>)}</div>
           </> : <p className="text-sm text-bloom-brown/65 py-5">Create a society to start tracking your savings.</p>}
         </section>
       </main>

@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ChevronRight, Users, User, RefreshCw, Layers3 } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Users, User, RefreshCw, Layers3, Pencil } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
 import api from '../api/axios';
+import EditGroupTypeModal from '../components/EditGroupTypeModal';
 import './Dashboard.css';
 
 const categoryCopy = {
@@ -52,7 +53,16 @@ const GroupCategory = () => {
   const [groups, setGroups] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [editingGroup, setEditingGroup] = useState(null);
   const copy = categoryCopy[category];
+  const currentUserId = (() => {
+    try {
+      const user = JSON.parse(localStorage.getItem('user') || '{}');
+      return String(user.id || user._id || '');
+    } catch {
+      return '';
+    }
+  })();
 
   const fetchGroups = useCallback(async () => {
     setLoading(true);
@@ -116,7 +126,8 @@ const GroupCategory = () => {
         <p className="mt-1 text-sm text-bloom-brown/65">They’ll show up here when you create or join one.</p>
         <button onClick={() => navigate('/dashboard')} className="mt-4 rounded-xl bg-bloom-brown px-4 py-2.5 text-sm font-bold text-white">Back to dashboard</button>
       </div> : <div className="category-group-list">
-        {categoryGroups.map((group) => <button key={group._id} onClick={() => navigate('/dashboard', { state: { selectedGroupId: group._id } })} className="dashboard-group-card w-full bg-white border border-bloom-brown/5 flex items-center justify-between text-left">
+        {categoryGroups.map((group) => <div key={group._id} className="category-group-row">
+          <button onClick={() => navigate('/dashboard', { state: { selectedGroupId: group._id } })} className="dashboard-group-card w-full bg-white border border-bloom-brown/5 flex items-center justify-between text-left">
           <span className={`dashboard-group-icon grid place-items-center ${group.planType === 'ajo' ? 'is-ajo' : ''}`}><Users size={18} /></span>
           <span className="min-w-0 flex-1 pl-3">
             <span className="block truncate text-sm font-bold text-bloom-brown-dark">{group.name}</span>
@@ -128,9 +139,12 @@ const GroupCategory = () => {
             <span className="text-[9px] font-semibold uppercase tracking-wide text-bloom-brown/45">saved</span>
             <ChevronRight size={15} className="text-bloom-brown/35" />
           </span>
-        </button>)}
+          </button>
+          {String(group.creator?._id || group.creator) === currentUserId && <button type="button" aria-label={`Change type for ${group.name}`} title="Change group type" onClick={() => setEditingGroup(group)} className="category-edit-type"><Pencil size={16} /></button>}
+        </div>)}
       </div>}
     </main>
+    <EditGroupTypeModal group={editingGroup} isOpen={Boolean(editingGroup)} onClose={() => setEditingGroup(null)} onUpdated={fetchGroups} />
   </div>;
 };
 

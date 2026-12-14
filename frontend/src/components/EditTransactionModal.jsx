@@ -35,7 +35,9 @@ const EditTransactionModal = ({ isOpen, onClose, transaction, onUpdateSuccess })
 
   const createdAt = getCreatedAt(transaction);
   const isManaged = transaction?.cooperative?.mode === 'managed';
-  const isAjo = transaction?.cooperative?.planType === 'ajo';
+  // Legacy flexible contributions may remain in a group after it is converted to Ajo.
+  // A recorded round number distinguishes actual Ajo contributions from that older history.
+  const isAjo = transaction?.cooperative?.planType === 'ajo' && Boolean(transaction?.roundNumber);
   const editWindowHours = isManaged ? 1 : 12;
   const editWindowStart = isManaged
     ? new Date(transaction?.approvalStatus === 'rejected' ? transaction?.reviewedAt || transaction?.submittedAt || createdAt : transaction?.submittedAt || createdAt)

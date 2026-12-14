@@ -60,6 +60,63 @@ async function listForUser(userId) {
   return Contribution.find({ user: userId }).populate('cooperative', 'name mode planType ajo').sort({ date: -1 });
 }
 
+async function assignToPersonalGroup(contributionId, userId, cooperativeId, roundNumber) {
+  const contribution = await Contribution.findById(contributionId);
+  if (!contribution) return { missing: true };
+  if (contribution.user.toString() !== userId) return { unauthorized: true };
+
+  if (contribution.cooperative && await Cooperative.exists({ _id: contribution.cooperative })) return { alreadyAssigned: true };
+
+  const group = await Cooperative.findOne({ _id: cooperativeId, members: userId })
+    .select('_id creator mode planType status ajo +deletionPending');
+  if (!group) return { groupUnavailable: true };
+  if (group.mode !== 'personal') return { managedGroup: true };
+  if (group.creator?.toString() !== userId) return { forbiddenGroup: true };
+  if (group.deletionPending) return { deleting: true };
+  if (group.status !== 'active') return { inactive: true };
+
+  let assignedRound;
+  if (group.planType === 'ajo') {
+    if (!group.ajo) return { invalidRound: true };
+    if (roundNumber === undefined) return { roundRequired: true };
+    if (!Number.isInteger(roundNumber) || roundNumber < 1 || roundNumber > group.ajo?.participantCount) return { invalidRound: true };
+    if (Math.round(Number(contribution.amount) * 100) !== Math.round(Number(group.ajo.contributionAmount) * 100)) return { amountMismatch: true };
+    if (await Contribution.exists({ cooperative: group._id, user: userId, roundNumber })) return { roundAlreadyRecorded: true };
+    assignedRound = roundNumber;
+  } else if (roundNumber !== undefined) {
+    return { notAjo: true };
+  }
+
+  const previousCooperative = contribution.cooperative;
+  const previousRound = contribution.roundNumber;
+  contribution.cooperative = group._id;
+  if (assignedRound === undefined) contribution.roundNumber = undefined;
+  else contribution.roundNumber = assignedRound;
+
+  try {
+    await contribution.save();
+  } catch (error) {
+    if (error.code === 11000 && assignedRound !== undefined) return { roundAlreadyRecorded: true };
+    throw error;
+  }
+
+  const groupStillWritable = await Cooperative.exists({ _id: group._id, deletionPending: { $ne: true } });
+  if (!groupStillWritable) {
+    const restore = { $set: {}, $unset: {} };
+    if (previousCooperative) restore.$set.cooperative = previousCooperative;
+    else restore.$unset.cooperative = 1;
+    if (previousRound !== undefined) restore.$set.roundNumber = previousRound;
+    else restore.$unset.roundNumber = 1;
+    if (!Object.keys(restore.$set).length) delete restore.$set;
+    if (!Object.keys(restore.$unset).length) delete restore.$unset;
+    await Contribution.updateOne({ _id: contribution._id, cooperative: group._id }, restore);
+    return { deleting: true };
+  }
+
+  await contribution.populate('cooperative', 'name mode planType ajo');
+  return { contribution };
+}
+
 async function update(id, userId, { amount, description, date }) {
   const contribution = await Contribution.findById(id);
   if (!contribution) return { missing: true };
@@ -90,7 +147,7 @@ async function update(id, userId, { amount, description, date }) {
   if (date !== undefined && new Date(date).getTime() !== new Date(contribution.date).getTime()) {
     changes.date = { from: contribution.date, to: new Date(date) };
   }
-  if (cooperative?.planType === 'ajo' && amount !== undefined &&
+  if (cooperative?.planType === 'ajo' && contribution.roundNumber && amount !== undefined &&
     Math.round(Number(amount) * 100) !== Math.round(Number(contribution.amount) * 100) &&
     Math.round(Number(amount) * 100) !== Math.round(Number(cooperative.ajo?.contributionAmount) * 100)) {
     return { fixedAmount: true };
@@ -209,4 +266,4 @@ async function review(id, adminId, decision) {
   return { contribution };
 }
 
-module.exports = { create, listForCooperative, listForUser, update, listPendingForAdmin, review };
+module.exports = { create, listForCooperative, listForUser, assignToPersonalGroup, update, listPendingForAdmin, review };

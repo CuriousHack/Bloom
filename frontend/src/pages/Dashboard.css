@@ -43,6 +43,7 @@
   font-style: italic;
 }
 .dashboard-heading { max-width: 16ch; font-size: clamp(1.55rem, 7vw, 2rem); line-height: 1.12; }
+.dashboard-heading.is-greeting { max-width: none; font-size: clamp(1.35rem, 6vw, 1.7rem); line-height: 1.15; }
 
 .dashboard-back-button,
 .dashboard-history-button {
@@ -226,7 +227,19 @@
 }
 .category-empty-icon { color: #704f42; background: #f3e9dc; }
 .category-group-list { display: grid; gap: .65rem; }
-.category-group-list .dashboard-group-card { min-height: 5.5rem; padding: .75rem; }
+.category-group-row { display: flex; align-items: stretch; gap: .5rem; }
+.category-group-row .dashboard-group-card { min-height: 5.5rem; flex: 1; padding: .75rem; }
+.category-edit-type {
+  display: grid;
+  width: 2.75rem;
+  flex: 0 0 2.75rem;
+  place-items: center;
+  align-self: center;
+  border: 1px solid rgba(109, 76, 65, .1);
+  border-radius: .9rem;
+  color: #6d4c41;
+  background: white;
+}
 
 @media (max-width: 360px) {
   .dashboard-hero { padding-inline: 1rem; }

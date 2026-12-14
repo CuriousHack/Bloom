@@ -9,6 +9,7 @@ router.get('/', auth, controller.list);
 router.get('/:id/ajo/rounds', auth, controller.getAjoRounds);
 router.put('/:id/ajo/rotation', auth, controller.updateRotationOrder);
 router.put('/:id/ajo/personal-round', auth, controller.updatePersonalRound);
+router.put('/:id/type', auth, controller.updateType);
 router.post('/:id/ajo/payouts', auth, controller.recordAjoPayout);
 router.put('/:id/activate', auth, controller.activate);
 router.delete('/:id', auth, controller.deleteGroup);

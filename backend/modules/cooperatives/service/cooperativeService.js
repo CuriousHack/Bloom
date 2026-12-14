@@ -37,6 +37,108 @@ async function listForUser(userId) {
   }));
 }
 
+function sameSchedule(current = {}, next = {}) {
+  const frequency = next.frequency;
+  if (current.frequency !== frequency) return false;
+  if (frequency === 'weekly') return Number(current.every || 1) === Number(next.every || 1) && Number(current.weekday) === Number(next.weekday);
+  if (frequency === 'twiceMonthly') return (current.daysOfMonth || []).map(Number).join(',') === (next.daysOfMonth || []).map(Number).join(',');
+  if (frequency === 'monthly') return Number(current.dayOfMonth) === Number(next.dayOfMonth);
+  return frequency === 'daily';
+}
+
+async function updateType(groupId, userId, { mode, planType, ajo }) {
+  const group = await Cooperative.findById(groupId);
+  if (!group) return { missing: true };
+  if (group.creator.toString() !== userId) return { forbidden: true };
+
+  const modeChanged = group.mode !== mode;
+  const planChanged = group.planType !== planType;
+  const modeDefaulted = typeof group.$isDefault === 'function' && group.$isDefault('mode');
+  const planDefaulted = typeof group.$isDefault === 'function' && group.$isDefault('planType');
+  const ajoChanged = planType === 'ajo' && (
+    planChanged || Number(group.ajo?.contributionAmount) !== Number(ajo.contributionAmount) ||
+    Number(group.ajo?.participantCount) !== Number(ajo.participantCount) ||
+    !sameSchedule(group.ajo?.schedule, ajo.schedule) ||
+    (mode === 'managed' && (group.ajo?.adminParticipates !== (ajo.adminParticipates === true))) ||
+    (mode === 'personal' && Number(group.ajo?.personalRound || 0) !== Number(ajo.personalRound || 0))
+  );
+  const typeChanged = modeChanged || planChanged || modeDefaulted || planDefaulted || ajoChanged;
+  if (!typeChanged) return { group, unchanged: true };
+
+  const payoutsExist = Boolean(await AjoPayout.exists({ cooperative: groupId }));
+  if (payoutsExist && (modeChanged || planChanged || ajoChanged)) return { hasPayouts: true };
+
+  const roundContributions = await Contribution.find({ cooperative: groupId, roundNumber: { $exists: true } }).select('roundNumber amount');
+  if (modeChanged && roundContributions.length) return { hasRoundHistory: true };
+  if (group.planType === 'ajo' && planType === 'ajo' && roundContributions.length &&
+      Number(group.ajo.contributionAmount) !== Number(ajo.contributionAmount)) return { ajoAmountLocked: true };
+  if (planType === 'ajo' && roundContributions.some((item) => Number(item.roundNumber) > Number(ajo.participantCount))) {
+    return { invalidParticipantCount: true };
+  }
+
+  if (planType === 'ajo') {
+    const memberIds = (group.members || []).map((member) => member._id || member);
+    const contributorCount = mode === 'managed' && ajo.adminParticipates !== true
+      ? memberIds.filter((memberId) => memberId.toString() !== group.creator.toString()).length
+      : memberIds.length;
+    if (Number(ajo.participantCount) < contributorCount) return { participantCountTooSmall: true };
+  }
+
+  if (modeChanged) {
+    const pendingContributions = await Contribution.exists({
+      cooperative: groupId,
+      $or: [{ approvalStatus: 'pending' }, { 'pendingUpdate.changes': { $exists: true } }]
+    });
+    if (pendingContributions) return { pendingContributions: true };
+  }
+
+  const creatorId = group.creator.toString();
+  if (group.mode === 'managed' && mode === 'personal') {
+    if ((group.members || []).some((member) => (member._id || member).toString() !== creatorId)) return { hasOtherMembers: true };
+    if (await JoinRequest.exists({ cooperative: groupId, status: 'pending' })) return { pendingRequests: true };
+  }
+
+  const previousMode = group.mode;
+  group.mode = mode;
+  group.planType = planType;
+  if (modeDefaulted) group.markModified('mode');
+  if (planDefaulted) group.markModified('planType');
+  if (previousMode !== mode) {
+    if (mode === 'managed') {
+      group.status = 'pending';
+      group.joinCode = crypto.randomBytes(16).toString('hex').toUpperCase();
+    } else {
+      group.status = 'active';
+      group.joinCode = undefined;
+      await JoinRequest.deleteMany({ cooperative: groupId });
+    }
+  }
+
+  if (planType === 'flexible') {
+    group.ajo = undefined;
+  } else {
+    const memberIds = (group.members || []).map((member) => member._id || member);
+    const eligibleIds = mode === 'managed' && ajo.adminParticipates !== true
+      ? memberIds.filter((memberId) => memberId.toString() !== creatorId)
+      : memberIds;
+    const currentOrder = (group.ajo?.rotationOrder || []).map((member) => member._id || member);
+    const orderedIds = currentOrder.filter((memberId) => eligibleIds.some((eligible) => eligible.toString() === memberId.toString()));
+    eligibleIds.forEach((memberId) => {
+      if (!orderedIds.some((ordered) => ordered.toString() === memberId.toString())) orderedIds.push(memberId);
+    });
+    group.ajo = {
+      contributionAmount: Number(ajo.contributionAmount),
+      participantCount: Number(ajo.participantCount),
+      schedule: ajo.schedule,
+      ...(mode === 'managed' ? { adminParticipates: ajo.adminParticipates === true, rotationOrder: orderedIds } : {}),
+      ...(mode === 'personal' && ajo.personalRound ? { personalRound: Number(ajo.personalRound) } : {})
+    };
+  }
+
+  await group.save();
+  return { group };
+}
+
 async function activate(groupId, userId) {
   const group = await Cooperative.findById(groupId);
   if (!group) return { missing: true };
@@ -250,4 +352,4 @@ async function updateRotationOrder(groupId, adminId, memberIds) {
   return getAjoRounds(groupId, adminId);
 }
 
-module.exports = { create, listForUser, activate, deleteGroup, getAjoRounds, updateRotationOrder, updatePersonalRound, recordAjoPayout, generateDueDates };
+module.exports = { create, listForUser, updateType, activate, deleteGroup, getAjoRounds, updateRotationOrder, updatePersonalRound, recordAjoPayout, generateDueDates };

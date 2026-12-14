@@ -122,3 +122,130 @@ test('activation endpoint rejects malformed IDs and returns missing groups clear
     service.activate = originalActivate;
   }
 });
+
+test('group type changes validate mode, plan and required Ajo settings', () => {
+  assert.equal(controller.validateGroupType({ mode: 'personal', planType: 'flexible' }), null);
+  assert.match(controller.validateGroupType({ mode: 'other', planType: 'flexible' }), /personal or managed/);
+  assert.match(controller.validateGroupType({ mode: 'managed', planType: 'ajo', ajo: {} }), /positive contribution amount/);
+});
+
+test('legacy groups can persist an explicit personal flexible category despite schema defaults', async () => {
+  const AjoPayout = require('../modules/cooperatives/model/AjoPayout');
+  const Contribution = require('../modules/contributions/model/Contribution');
+  const originals = {
+    findById: Cooperative.findById,
+    payoutExists: AjoPayout.exists,
+    contributionFind: Contribution.find
+  };
+  const group = Cooperative.hydrate({
+    _id: '507f1f77bcf86cd799439011',
+    name: 'Saved With Bess',
+    creator: '507f1f77bcf86cd799439012',
+    members: ['507f1f77bcf86cd799439012'],
+    status: 'active'
+  });
+  group.save = async function() { this.saved = true; };
+  Cooperative.findById = async () => group;
+  AjoPayout.exists = async () => null;
+  Contribution.find = () => ({ select: async () => [] });
+  try {
+    const result = await service.updateType('507f1f77bcf86cd799439011', '507f1f77bcf86cd799439012', { mode: 'personal', planType: 'flexible' });
+    assert.equal(result.group, group);
+    assert.equal(group.saved, true);
+    assert.equal(group.isModified('mode'), true);
+    assert.equal(group.isModified('planType'), true);
+  } finally {
+    Cooperative.findById = originals.findById;
+    AjoPayout.exists = originals.payoutExists;
+    Contribution.find = originals.contributionFind;
+  }
+});
+
+test('changing a personal group to managed preserves history and prepares it for activation', async () => {
+  const originals = {
+    findById: Cooperative.findById,
+    payoutExists: require('../modules/cooperatives/model/AjoPayout').exists,
+    contributionFind: require('../modules/contributions/model/Contribution').find,
+    contributionExists: require('../modules/contributions/model/Contribution').exists
+  };
+  const creator = { toString: () => 'owner-id' };
+  const group = {
+    creator,
+    members: [creator],
+    mode: 'personal',
+    planType: 'flexible',
+    status: 'active',
+    save: async function() { this.saved = true; }
+  };
+  Cooperative.findById = async () => group;
+  require('../modules/cooperatives/model/AjoPayout').exists = async () => null;
+  require('../modules/contributions/model/Contribution').find = () => ({ select: async () => [] });
+  require('../modules/contributions/model/Contribution').exists = async () => null;
+  try {
+    const result = await service.updateType('group-id', 'owner-id', { mode: 'managed', planType: 'flexible' });
+    assert.equal(result.group, group);
+    assert.equal(group.mode, 'managed');
+    assert.equal(group.status, 'pending');
+    assert.equal(group.joinCode.length, 32);
+    assert.equal(group.planType, 'flexible');
+    assert.equal(group.saved, true);
+  } finally {
+    Cooperative.findById = originals.findById;
+    require('../modules/cooperatives/model/AjoPayout').exists = originals.payoutExists;
+    require('../modules/contributions/model/Contribution').find = originals.contributionFind;
+    require('../modules/contributions/model/Contribution').exists = originals.contributionExists;
+  }
+});
+
+test('managed groups with additional members cannot be switched to personal', async () => {
+  const originals = {
+    findById: Cooperative.findById,
+    payoutExists: require('../modules/cooperatives/model/AjoPayout').exists,
+    contributionFind: require('../modules/contributions/model/Contribution').find,
+    contributionExists: require('../modules/contributions/model/Contribution').exists
+  };
+  const group = {
+    creator: { toString: () => 'owner-id' },
+    members: [{ toString: () => 'owner-id' }, { toString: () => 'member-id' }],
+    mode: 'managed', planType: 'flexible'
+  };
+  Cooperative.findById = async () => group;
+  require('../modules/cooperatives/model/AjoPayout').exists = async () => null;
+  require('../modules/contributions/model/Contribution').find = () => ({ select: async () => [] });
+  require('../modules/contributions/model/Contribution').exists = async () => null;
+  try {
+    assert.deepEqual(await service.updateType('group-id', 'owner-id', { mode: 'personal', planType: 'flexible' }), { hasOtherMembers: true });
+  } finally {
+    Cooperative.findById = originals.findById;
+    require('../modules/cooperatives/model/AjoPayout').exists = originals.payoutExists;
+    require('../modules/contributions/model/Contribution').find = originals.contributionFind;
+    require('../modules/contributions/model/Contribution').exists = originals.contributionExists;
+  }
+});
+
+test('Ajo contribution amount cannot change after round contributions exist', async () => {
+  const AjoPayout = require('../modules/cooperatives/model/AjoPayout');
+  const Contribution = require('../modules/contributions/model/Contribution');
+  const originals = { findById: Cooperative.findById, payoutExists: AjoPayout.exists, contributionFind: Contribution.find };
+  const group = {
+    creator: { toString: () => 'owner-id' },
+    members: [{ toString: () => 'owner-id' }],
+    mode: 'managed', planType: 'ajo',
+    ajo: { contributionAmount: 5000, participantCount: 3, adminParticipates: true, schedule: { frequency: 'weekly', every: 1, weekday: 3 } }
+  };
+  Cooperative.findById = async () => group;
+  AjoPayout.exists = async () => null;
+  Contribution.find = () => ({ select: async () => [{ roundNumber: 1, amount: 5000 }] });
+  try {
+    const result = await service.updateType('group-id', 'owner-id', {
+      mode: 'managed', planType: 'ajo',
+      ajo: { contributionAmount: 7000, participantCount: 3, adminParticipates: true, schedule: { frequency: 'weekly', every: 1, weekday: 3 } }
+    });
+    assert.deepEqual(result, { ajoAmountLocked: true });
+    assert.equal(group.ajo.contributionAmount, 5000);
+  } finally {
+    Cooperative.findById = originals.findById;
+    AjoPayout.exists = originals.payoutExists;
+    Contribution.find = originals.contributionFind;
+  }
+});

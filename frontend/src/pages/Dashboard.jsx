@@ -6,6 +6,7 @@ import api from '../api/axios';
 import toast from 'react-hot-toast';
 import CreateGroupModal from '../components/CreateGroupModal';
 import AddPaymentModal from '../components/AddPaymentModal';
+import EditGroupTypeModal from '../components/EditGroupTypeModal';
 import './Dashboard.css';
 
 
@@ -36,6 +37,7 @@ const Dashboard = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
+  const [isGroupTypeModalOpen, setIsGroupTypeModalOpen] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [isActivatingGroup, setIsActivatingGroup] = useState(false);
   const [isDeletingGroup, setIsDeletingGroup] = useState(false);
@@ -57,14 +59,17 @@ const Dashboard = () => {
   const [isSavingPayout, setIsSavingPayout] = useState(false);
   const [personalRoundSelection, setPersonalRoundSelection] = useState('');
   const [isSavingPersonalRound, setIsSavingPersonalRound] = useState(false);
-  const currentUserId = (() => {
+  const currentUser = (() => {
     try {
-      const user = JSON.parse(localStorage.getItem('user') || '{}');
-      return user.id || user._id;
+      return JSON.parse(localStorage.getItem('user') || '{}');
     } catch {
-      return null;
+      return {};
     }
   })();
+  const currentUserId = currentUser.id || currentUser._id || null;
+  const firstName = (currentUser.fullName || currentUser.firstName || currentUser.name || '').trim().split(/\s+/)[0];
+  const currentHour = new Date().getHours();
+  const timeGreeting = currentHour < 12 ? 'Good morning' : currentHour < 17 ? 'Good afternoon' : 'Good evening';
 
   // Fetch all groups on mount
   useEffect(() => {
@@ -340,6 +345,21 @@ const Dashboard = () => {
     }
   };
 
+  const handleGroupTypeUpdated = async (updatedGroup) => {
+    if (!selectedGroup || !updatedGroup) return;
+    try {
+      const response = await api.get('/cooperatives');
+      setGroups(response.data);
+      const refreshedGroup = response.data.find((group) => String(group._id) === String(selectedGroup._id));
+      if (refreshedGroup) setSelectedGroup(refreshedGroup);
+    } catch {
+      // The update has succeeded; keep the single-group view usable if refreshing fails.
+      const changedFields = { mode: updatedGroup.mode, planType: updatedGroup.planType, ajo: updatedGroup.ajo, status: updatedGroup.status, joinCode: updatedGroup.joinCode };
+      setGroups((current) => current.map((group) => String(group._id) === String(updatedGroup._id) ? { ...group, ...changedFields } : group));
+      setSelectedGroup((current) => current && String(current._id) === String(updatedGroup._id) ? { ...current, ...changedFields } : current);
+    }
+  };
+
   const handlePaymentSuccess = (newPayment) => {
     // Update the local contributions list
     setContributions(prev => [newPayment, ...prev]);
@@ -422,6 +442,7 @@ const formattedBalance = currentDisplayBalance > 9999999
   )).length;
   const remainingPostCollectionRounds = Math.max(0, postCollectionRounds.length - completedPostCollectionRounds);
   const outstandingPostCollectionAmount = remainingPostCollectionRounds * Number(selectedGroup?.ajo?.contributionAmount || 0);
+  const selectedGroupHasCategory = ['personal', 'managed'].includes(selectedGroup?.mode) && ['flexible', 'ajo'].includes(selectedGroup?.planType);
   return (
     <div className="dashboard-shell min-h-screen pb-32">
       <header className="dashboard-hero relative z-10 px-5 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-6 sm:px-8 sm:pt-8 sm:pb-8">
@@ -429,8 +450,8 @@ const formattedBalance = currentDisplayBalance > 9999999
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
               {selectedGroup ? <button onClick={() => setSelectedGroup(null)} className="dashboard-back-button mb-4 inline-flex items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold text-white/85"><ArrowLeft size={16}/> All groups</button> : <p className="dashboard-brand mb-5 inline-flex items-center gap-2 text-xs font-bold"><span className="dashboard-brand-mark">b</span> bloom</p>}
-              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/55">{selectedGroup ? `${selectedGroup.mode === 'managed' ? 'Managed group' : 'Personal group'}${selectedGroup.planType === 'ajo' ? ' · Ajo rotation' : ''}` : 'Your savings at a glance'}</p>
-              <h1 className="dashboard-heading mt-1 truncate font-bold tracking-tight text-white">{selectedGroup ? selectedGroup.name : 'A little progress, every day.'}</h1>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/55">{selectedGroup ? !selectedGroupHasCategory ? 'Group category needed' : `${selectedGroup.mode === 'managed' ? 'Managed group' : 'Personal group'} · ${selectedGroup.planType === 'ajo' ? 'Ajo rotation' : 'Flexible savings'}` : 'Your savings at a glance'}</p>
+              <h1 className={`dashboard-heading mt-1 font-bold tracking-tight text-white ${selectedGroup ? 'truncate' : 'is-greeting'}`}>{selectedGroup ? selectedGroup.name : `${timeGreeting}${firstName ? `, ${firstName}` : ''}!`}</h1>
             </div>
             <button aria-label="View all transactions" onClick={() => navigate('/transactions/all')} className="dashboard-history-button mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white"><ListTree size={19} /></button>
           </div>
@@ -488,6 +509,15 @@ const formattedBalance = currentDisplayBalance > 9999999
         ) : (
           /* VIEW 2: GROUP HISTORY DRILL-DOWN */
           <div className="dashboard-group-content space-y-5 animate-in slide-in-from-right-10 duration-300">
+              {isSelectedGroupAdmin && <section className={`rounded-3xl border p-5 ${selectedGroupHasCategory ? 'border-bloom-brown/10 bg-white' : 'border-amber-200 bg-amber-50/80'}`}>
+                <div className="flex items-start justify-between gap-3">
+                  <div><h3 className="font-bold text-bloom-brown-dark">Group category</h3>
+                    <p className="mt-1 text-sm text-bloom-brown/70">{selectedGroupHasCategory ? `${selectedGroup.mode === 'managed' ? 'Managed' : 'Personal'} · ${selectedGroup.planType === 'ajo' ? 'Ajo rotation' : 'Flexible savings'}` : 'This older group hasn’t been categorized yet. Choose its type to place it under the right dashboard card.'}</p>
+                  </div>
+                  <Layers3 size={19} className="mt-1 shrink-0 text-bloom-brown/50" />
+                </div>
+                <button type="button" onClick={() => setIsGroupTypeModalOpen(true)} className="mt-4 w-full rounded-xl bg-bloom-brown px-4 py-3 text-sm font-bold text-white">{selectedGroupHasCategory ? 'Change group type' : 'Set group category'}</button>
+              </section>}
               {selectedGroup.status === 'pending' && <section className="rounded-3xl bg-white border border-bloom-brown/10 p-5">
                 <p className="font-bold text-bloom-brown-dark">Managed group pending activation</p>
                 <p className="text-sm text-bloom-brown/65 mt-2">Contributions are paused until the group admin activates this group.</p>
@@ -718,6 +748,13 @@ const formattedBalance = currentDisplayBalance > 9999999
           {selectedGroup?.status === 'pending' ? 'Pending activation' : adminExcludedFromRotation ? 'Not in rotation' : selectedGroup ? "Add Payment" : "New Group"}
         </span>
       </button>
+
+      <EditGroupTypeModal
+        group={selectedGroup}
+        isOpen={isGroupTypeModalOpen}
+        onClose={() => setIsGroupTypeModalOpen(false)}
+        onUpdated={handleGroupTypeUpdated}
+      />
 
         <CreateGroupModal 
         isOpen={isGroupModalOpen} 

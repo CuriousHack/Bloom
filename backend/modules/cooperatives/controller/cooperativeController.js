@@ -40,6 +40,14 @@ function validateGroup(body) {
   return null;
 }
 
+function validateGroupType(body) {
+  if (!isObject(body)) return 'Choose a group mode and savings plan';
+  if (!['personal', 'managed'].includes(body.mode)) return 'Choose personal or managed mode';
+  if (!['flexible', 'ajo'].includes(body.planType)) return 'Choose a flexible or Ajo plan';
+  if (body.planType === 'flexible') return null;
+  return validateGroup({ name: 'Group', mode: body.mode, planType: body.planType, ajo: body.ajo });
+}
+
 async function create(req, res) {
   const validationError = validateGroup(req.body);
   if (validationError) return res.status(400).json({ message: validationError });
@@ -64,6 +72,29 @@ async function create(req, res) {
 async function list(req, res) {
   try { res.json(await service.listForUser(req.user.userId)); }
   catch (err) { console.error(err); res.status(500).send('Server Error'); }
+}
+
+async function updateType(req, res) {
+  if (!isObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid group ID' });
+  const validationError = validateGroupType(req.body);
+  if (validationError) return res.status(400).json({ message: validationError });
+  try {
+    const result = await service.updateType(req.params.id, req.user.userId, req.body);
+    if (result.missing) return res.status(404).json({ message: 'Group not found' });
+    if (result.forbidden) return res.status(403).json({ message: 'Only the group owner can change its type' });
+    if (result.hasOtherMembers) return res.status(409).json({ message: 'Remove other members before changing this group to personal' });
+    if (result.pendingRequests) return res.status(409).json({ message: 'Resolve pending join requests before changing this group to personal' });
+    if (result.pendingContributions) return res.status(409).json({ message: 'Resolve pending contribution approvals before changing the group mode' });
+    if (result.hasRoundHistory) return res.status(409).json({ message: 'Group mode cannot change after Ajo round contributions have been recorded' });
+    if (result.hasPayouts) return res.status(409).json({ message: 'Group type cannot change after an Ajo payout has been recorded' });
+    if (result.ajoAmountLocked) return res.status(409).json({ message: 'Ajo contribution amount cannot change after round contributions are recorded' });
+    if (result.invalidParticipantCount) return res.status(409).json({ message: 'Participant count cannot be lower than an existing contribution round' });
+    if (result.participantCountTooSmall) return res.status(409).json({ message: 'Participant count cannot be lower than the current number of Ajo contributors' });
+    return res.json(result.group);
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ message: 'Server error' });
+  }
 }
 
 async function activate(req, res) {
@@ -173,4 +204,4 @@ async function updatePersonalRound(req, res) {
   }
 }
 
-module.exports = { create, list, activate, deleteGroup, getAjoRounds, updateRotationOrder, updatePersonalRound, recordAjoPayout, validateGroup };
+module.exports = { create, list, updateType, activate, deleteGroup, getAjoRounds, updateRotationOrder, updatePersonalRound, recordAjoPayout, validateGroup, validateGroupType };

@@ -318,3 +318,109 @@ test('admin approval resolves all pending resubmission audit entries', async () 
     Cooperative.findById = originalCooperativeFindById;
   }
 });
+
+test('legacy flexible contributions without a round remain editable after their group is converted to Ajo', async () => {
+  const originalContributionFindById = Contribution.findById;
+  const originalCooperativeFindById = Cooperative.findById;
+  const payment = {
+    user: { toString: () => 'user-id' },
+    cooperative: 'group-id',
+    createdAt: new Date(),
+    amount: 1000,
+    date: new Date(),
+    description: '',
+    changeHistory: [],
+    save: async function() { this.saved = true; },
+    populate: async function() { return this; }
+  };
+  Contribution.findById = async () => payment;
+  Cooperative.findById = () => ({ select: async () => ({ mode: 'personal', planType: 'ajo', ajo: { contributionAmount: 5000 } }) });
+  try {
+    const result = await service.update('payment-id', 'user-id', { amount: 2000 });
+    assert.equal(result.fixedAmount, undefined);
+    assert.equal(payment.amount, 2000);
+    assert.equal(payment.saved, true);
+  } finally {
+    Contribution.findById = originalContributionFindById;
+    Cooperative.findById = originalCooperativeFindById;
+  }
+});
+
+test('orphan contribution can be assigned to an owned personal flexible group without changing its values', async () => {
+  const originals = {
+    contributionFindById: Contribution.findById,
+    cooperativeExists: Cooperative.exists,
+    cooperativeFindOne: Cooperative.findOne
+  };
+  const contribution = {
+    _id: 'payment-id', user: { toString: () => 'user-id' }, cooperative: null,
+    amount: 2500, date: new Date('2026-11-01'), description: 'Old contribution',
+    save: async function() { this.saved = true; },
+    populate: async function() { return this; }
+  };
+  const group = {
+    _id: 'personal-group-id', creator: { toString: () => 'user-id' },
+    mode: 'personal', planType: 'flexible', status: 'active', deletionPending: false
+  };
+  Contribution.findById = async () => contribution;
+  Cooperative.exists = async () => ({ _id: 'personal-group-id' });
+  Cooperative.findOne = () => ({ select: async () => group });
+  try {
+    const result = await service.assignToPersonalGroup('payment-id', 'user-id', 'personal-group-id');
+    assert.equal(result.contribution, contribution);
+    assert.equal(contribution.cooperative, group._id);
+    assert.equal(contribution.roundNumber, undefined);
+    assert.equal(contribution.amount, 2500);
+    assert.equal(contribution.description, 'Old contribution');
+    assert.equal(contribution.date.toISOString(), '2026-11-01T00:00:00.000Z');
+  } finally {
+    Contribution.findById = originals.contributionFindById;
+    Cooperative.exists = originals.cooperativeExists;
+    Cooperative.findOne = originals.cooperativeFindOne;
+  }
+});
+
+test('orphan contributions cannot be assigned to managed groups', async () => {
+  const originals = { contributionFindById: Contribution.findById, cooperativeExists: Cooperative.exists, cooperativeFindOne: Cooperative.findOne };
+  Contribution.findById = async () => ({ user: { toString: () => 'user-id' }, cooperative: null });
+  Cooperative.exists = async () => ({ _id: 'group-id' });
+  Cooperative.findOne = () => ({ select: async () => ({ _id: 'group-id', creator: { toString: () => 'user-id' }, mode: 'managed' }) });
+  try {
+    assert.deepEqual(await service.assignToPersonalGroup('payment-id', 'user-id', 'group-id'), { managedGroup: true });
+  } finally {
+    Contribution.findById = originals.contributionFindById;
+    Cooperative.exists = originals.cooperativeExists;
+    Cooperative.findOne = originals.cooperativeFindOne;
+  }
+});
+
+test('personal Ajo assignment requires an available round and matching fixed amount', async () => {
+  const originals = {
+    contributionFindById: Contribution.findById,
+    contributionExists: Contribution.exists,
+    cooperativeExists: Cooperative.exists,
+    cooperativeFindOne: Cooperative.findOne
+  };
+  const contribution = { user: { toString: () => 'user-id' }, cooperative: null, amount: 2500 };
+  const group = {
+    _id: 'personal-ajo-id', creator: { toString: () => 'user-id' }, mode: 'personal', planType: 'ajo',
+    status: 'active', deletionPending: false, ajo: { participantCount: 4, contributionAmount: 5000 }
+  };
+  Contribution.findById = async () => contribution;
+  let roundExists = null;
+  Contribution.exists = async () => roundExists;
+  Cooperative.exists = async () => ({ _id: 'group-id' });
+  Cooperative.findOne = () => ({ select: async () => group });
+  try {
+    assert.deepEqual(await service.assignToPersonalGroup('payment-id', 'user-id', 'personal-ajo-id', 2), { amountMismatch: true });
+    contribution.amount = 5000;
+    assert.deepEqual(await service.assignToPersonalGroup('payment-id', 'user-id', 'personal-ajo-id'), { roundRequired: true });
+    roundExists = { _id: 'existing-round' };
+    assert.deepEqual(await service.assignToPersonalGroup('payment-id', 'user-id', 'personal-ajo-id', 2), { roundAlreadyRecorded: true });
+  } finally {
+    Contribution.findById = originals.contributionFindById;
+    Contribution.exists = originals.contributionExists;
+    Cooperative.exists = originals.cooperativeExists;
+    Cooperative.findOne = originals.cooperativeFindOne;
+  }
+});

@@ -34,6 +34,35 @@ async function listForUser(req, res) {
   catch (err) { console.log(err); res.status(500).send('Server Error'); }
 }
 
+async function assignGroup(req, res) {
+  const { cooperativeId, roundNumber } = req.body || {};
+  if (!isObjectId(req.params.id) || !isObject(req.body) || !isObjectId(cooperativeId) ||
+    (roundNumber !== undefined && (!Number.isInteger(Number(roundNumber)) || Number(roundNumber) < 1)) ||
+    Object.keys(req.body).some((key) => !['cooperativeId', 'roundNumber'].includes(key))) {
+    return res.status(400).json({ message: 'Choose a valid personal group and, when needed, an Ajo round' });
+  }
+  try {
+    const result = await service.assignToPersonalGroup(req.params.id, req.user.userId, cooperativeId, roundNumber === undefined ? undefined : Number(roundNumber));
+    if (result.missing) return res.status(404).json({ message: 'Contribution not found' });
+    if (result.unauthorized) return res.status(403).json({ message: 'You can only assign your own contributions' });
+    if (result.alreadyAssigned) return res.status(409).json({ message: 'This contribution already belongs to a group' });
+    if (result.groupUnavailable) return res.status(404).json({ message: 'Personal group not found' });
+    if (result.forbiddenGroup) return res.status(403).json({ message: 'You must own the personal group to assign a contribution to it' });
+    if (result.managedGroup) return res.status(409).json({ message: 'Unassigned contributions can only be added to personal groups' });
+    if (result.inactive) return res.status(409).json({ message: 'This personal group is not active' });
+    if (result.deleting) return res.status(409).json({ message: 'This group is being deleted and cannot accept contributions' });
+    if (result.roundRequired) return res.status(400).json({ message: 'Choose the Ajo round for this contribution' });
+    if (result.invalidRound) return res.status(400).json({ message: 'Choose a valid Ajo round' });
+    if (result.amountMismatch) return res.status(400).json({ message: 'Contribution amount must match the fixed Ajo amount' });
+    if (result.notAjo) return res.status(400).json({ message: 'A contribution round can only be assigned to an Ajo group' });
+    if (result.roundAlreadyRecorded) return res.status(409).json({ message: 'This Ajo round already has a contribution' });
+    return res.json(result.contribution);
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ message: 'Server error' });
+  }
+}
+
 async function update(req, res) {
   const { amount, description, date } = req.body || {};
   if (!isObjectId(req.params.id) || !isObject(req.body) || Object.keys(req.body).length === 0 ||
@@ -74,4 +103,4 @@ async function review(req, res) {
   } catch (err) { console.error(err); res.status(500).json({ message: 'Server error' }); }
 }
 
-module.exports = { create, listForCooperative, listForUser, update, listPending, review };
+module.exports = { create, listForCooperative, listForUser, assignGroup, update, listPending, review };
